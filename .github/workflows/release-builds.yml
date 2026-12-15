@@ -1,0 +1,80 @@
+name: Build Desktop & Android Releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags:
+      - 'v*'
+
+jobs:
+  build-linux-desktop:
+    name: Linux Desktop (AppImage & deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run desktop:build:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragon-devdesk-linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+
+  build-windows-desktop:
+    name: Windows Desktop (Setup .exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run desktop:build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragon-devdesk-windows
+          path: |
+            release/*.exe
+
+  build-android-apk:
+    name: Android APK (Capacitor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - run: npm ci
+      - name: Build web bundle and sync Capacitor Android
+        run: npm run android:sync
+      - name: Inject google-services.json if provided in secrets
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+            echo "Injected android/app/google-services.json from repository secret."
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret not set. Native Google Sign-In requires google-services.json from Firebase Console."
+          fi
+      - name: Build Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragon-devdesk-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

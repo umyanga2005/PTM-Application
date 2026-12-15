@@ -1,0 +1,16 @@
+{
+	"appId": "com.dragon.devdesk",
+	"appName": "Dragon DevDesk",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"FirebaseAuthentication": {
+			"skipNativeAuth": false,
+			"providers": [
+				"google.com"
+			]
+		}
+	}
+}

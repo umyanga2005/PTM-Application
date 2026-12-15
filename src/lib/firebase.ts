@@ -1,7 +1,10 @@
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   type User,
@@ -10,6 +13,33 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const ALLOWED_GOOGLE_EMAIL = 'isurukarunarathna2050@gmail.com';
+
+export interface ElectronDesktopBridge {
+  isElectron: boolean;
+  platform: string;
+  port: number;
+  openGoogleAuth: () => Promise<{
+    idToken?: string | null;
+    accessToken?: string | null;
+    error?: string;
+  }>;
+}
+
+declare global {
+  interface Window {
+    dragonDesktop?: ElectronDesktopBridge;
+  }
+}
+
+export type AppRuntimePlatform = 'android' | 'electron' | 'web';
+
+export function getRuntimePlatform(): AppRuntimePlatform {
+  if (typeof window !== 'undefined') {
+    if (Capacitor.isNativePlatform()) return 'android';
+    if (window.dragonDesktop?.isElectron) return 'electron';
+  }
+  return 'web';
+}
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -75,6 +105,55 @@ export function isAllowedFirebaseUser(user: User | null): boolean {
 }
 
 export async function signInWithAllowedGoogle(): Promise<User> {
+  const runtime = getRuntimePlatform();
+
+  if (runtime === 'android') {
+    const result = await FirebaseAuthentication.signInWithGoogle();
+    const idToken = result.credential?.idToken;
+    if (!idToken) {
+      throw new Error(
+        'Native Google Sign-In did not return an ID token. Verify google-services.json and your Android SHA-1 fingerprint in Firebase Console.'
+      );
+    }
+
+    const credential = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    const signedInUser = credential.user;
+
+    if (!isAllowedFirebaseUser(signedInUser)) {
+      await FirebaseAuthentication.signOut().catch(() => undefined);
+      await signOut(auth);
+      throw new Error(
+        `Access denied for ${signedInUser.email || 'this account'}. Only ${ALLOWED_GOOGLE_EMAIL} can sign in via Google.`
+      );
+    }
+    return signedInUser;
+  }
+
+  if (runtime === 'electron' && window.dragonDesktop) {
+    const authPayload = await window.dragonDesktop.openGoogleAuth();
+    if (authPayload.error) {
+      throw new Error(authPayload.error);
+    }
+    if (!authPayload.idToken && !authPayload.accessToken) {
+      throw new Error('Google Sign-In was cancelled or did not return credentials.');
+    }
+
+    const oauthCredential = GoogleAuthProvider.credential(
+      authPayload.idToken || null,
+      authPayload.accessToken || undefined
+    );
+    const credential = await signInWithCredential(auth, oauthCredential);
+    const signedInUser = credential.user;
+
+    if (!isAllowedFirebaseUser(signedInUser)) {
+      await signOut(auth);
+      throw new Error(
+        `Access denied for ${signedInUser.email || 'this account'}. Only ${ALLOWED_GOOGLE_EMAIL} can sign in via Google.`
+      );
+    }
+    return signedInUser;
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({
     prompt: 'select_account',
@@ -95,6 +174,9 @@ export async function signInWithAllowedGoogle(): Promise<User> {
 }
 
 export async function signOutFirebase(): Promise<void> {
+  if (getRuntimePlatform() === 'android') {
+    await FirebaseAuthentication.signOut().catch(() => undefined);
+  }
   await signOut(auth);
 }
 

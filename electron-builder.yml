@@ -1,0 +1,38 @@
+appId: com.dragon.devdesk
+productName: Dragon DevDesk
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.png
+  - build/icon.ico
+  - firebase-applet-config.json
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  category: Office
+  synopsis: Personal task, project, calendar, and LKR finance workspace
+  desktop:
+    entry:
+      Name: Dragon DevDesk
+      Comment: Local Task, Project & LKR Finance Workspace (Port 9999)
+      Categories: Office;Utility;
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Dragon DevDesk
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico

@@ -20,6 +20,7 @@ import { AuditLogView } from './components/AuditLogView';
 import { AuthGate } from './components/AuthGate';
 import { CalendarView } from './components/CalendarView';
 import { DashboardView } from './components/DashboardView';
+import { DesktopAuthBridge } from './components/DesktopAuthBridge';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FinanceView } from './components/FinanceView';
 import { HelpDocsView } from './components/HelpDocsView';
@@ -32,6 +33,7 @@ import { useWorkDeskStore } from './hooks/useWorkDeskStore';
 import {
   ALLOWED_GOOGLE_EMAIL,
   auth,
+  getRuntimePlatform,
   isAllowedFirebaseUser,
   signInWithAllowedGoogle,
   signOutFirebase,
@@ -101,14 +103,16 @@ function WorkDeskShell() {
 
       if (nextUser) {
         setAuthDeniedError(null);
-        try {
-          const idToken = await nextUser.getIdToken();
-          await fetch('/api/verify-session', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${idToken}` },
-          });
-        } catch {
-          // Offline or transient check; Firestore Rules still enforce identity
+        if (getRuntimePlatform() !== 'android') {
+          try {
+            const idToken = await nextUser.getIdToken();
+            await fetch('/api/verify-session', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${idToken}` },
+            });
+          } catch {
+            // Offline or transient check; Firestore Rules still enforce identity
+          }
         }
       }
     });
@@ -214,7 +218,13 @@ function WorkDeskShell() {
               {user.email}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isOnline ? 'Synced via Firebase' : 'Offline Cache'}
+              {!isOnline
+                ? 'Offline Cache'
+                : getRuntimePlatform() === 'electron'
+                  ? 'Desktop · localhost:9999'
+                  : getRuntimePlatform() === 'android'
+                    ? 'Android App · Firebase'
+                    : 'Synced via Firebase'}
             </p>
           </div>
           <button
@@ -517,9 +527,12 @@ function WorkDeskShell() {
 }
 
 export default function App() {
+  const isDesktopAuthBridge =
+    typeof window !== 'undefined' && window.location.pathname === '/desktop-auth';
+
   return (
     <ErrorBoundary>
-      <WorkDeskShell />
+      {isDesktopAuthBridge ? <DesktopAuthBridge /> : <WorkDeskShell />}
     </ErrorBoundary>
   );
 }

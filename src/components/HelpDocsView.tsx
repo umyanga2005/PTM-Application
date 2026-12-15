@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Check, Copy, Laptop, Monitor, Search, Smartphone } from 'lucide-react';
 
 interface DocTopic {
   id: string;
@@ -8,15 +8,143 @@ interface DocTopic {
   points: string[];
 }
 
+type InstallPlatform = 'linux' | 'windows' | 'android';
+
+interface ManualStep {
+  heading: string;
+  detail: string;
+  command?: string;
+}
+
+const INSTALL_MANUALS: Record<
+  InstallPlatform,
+  {
+    label: string;
+    subtitle: string;
+    steps: ManualStep[];
+    troubleshooting: string[];
+  }
+> = {
+  linux: {
+    label: 'Linux Manual',
+    subtitle:
+      'Run Dragon DevDesk locally on http://localhost:9999 as a standalone desktop window with a clickable Linux Desktop icon.',
+    steps: [
+      {
+        heading: 'Option A — Install Packaged .AppImage or .deb',
+        detail:
+          'Download the Linux release artifact from GitHub Actions (dragon-devdesk-linux) or build locally into release/. Install the .deb package or make the .AppImage executable.',
+        command: 'npm install && npm run desktop:build:linux',
+      },
+      {
+        heading: 'Install .deb (Ubuntu / Debian / Mint)',
+        detail:
+          'Installs Dragon DevDesk directly into your Applications menu with desktop integration.',
+        command: 'sudo apt install ./release/dragon-devdesk_*.deb',
+      },
+      {
+        heading: 'Option B — One-Click Local Desktop Icon (Port 9999)',
+        detail:
+          'Builds the app from source and creates ~/Desktop/Dragon DevDesk.desktop plus an Application Menu launcher pointing to localhost:9999.',
+        command: 'npm install && bash scripts/install-desktop-linux.sh',
+      },
+      {
+        heading: 'First Launch & Google Sign-In',
+        detail:
+          'On GNOME, right-click the Desktop icon and select "Allow Launching". Double-click Dragon DevDesk -> click Continue with Google -> sign in via your Linux browser on localhost:9999.',
+      },
+    ],
+    troubleshooting: [
+      'If Ubuntu 22.04+ reports a FUSE error with .AppImage, install libfuse2 or launch with --no-sandbox.',
+      'Ensure port 9999 is free before launching (check with: ss -tulpn | grep 9999).',
+      'Verify localhost is listed under Firebase Console -> Authentication -> Settings -> Authorized domains.',
+    ],
+  },
+  windows: {
+    label: 'Windows Manual',
+    subtitle:
+      'Install Dragon DevDesk on Windows 10/11 with a Desktop Icon and Start Menu shortcut running locally on http://localhost:9999.',
+    steps: [
+      {
+        heading: 'Option A — Windows Setup Installer (.exe)',
+        detail:
+          'Download Dragon-DevDesk-Setup-*.exe from GitHub Actions (dragon-devdesk-windows) or build locally on Windows. If SmartScreen appears, click More info -> Run anyway. The wizard automatically creates a Desktop shortcut.',
+        command: 'npm install && npm run desktop:build:win',
+      },
+      {
+        heading: 'Option B — Local Desktop Shortcut Script (Port 9999)',
+        detail:
+          'With Node.js 22+ installed, run npm install and execute the Windows installer batch file to create a Desktop Icon launching Dragon DevDesk silently on port 9999.',
+        command: 'npm install && scripts\\install-desktop-windows.bat',
+      },
+      {
+        heading: 'First Launch & Google Sign-In',
+        detail:
+          'Double-click the Dragon DevDesk Desktop Icon -> click Continue with Google -> Chrome or Edge opens localhost:9999/desktop-auth -> complete login with isurukarunarathna2050@gmail.com and return to the app.',
+      },
+    ],
+    troubleshooting: [
+      'If Windows Defender Firewall asks about local network access, allow loopback on Private networks.',
+      'Check if port 9999 is occupied in PowerShell: netstat -ano | findstr :9999.',
+      'Ensure localhost remains in Firebase Authentication Authorized domains.',
+    ],
+  },
+  android: {
+    label: 'Android APK Manual',
+    subtitle:
+      'Package Dragon DevDesk as a standalone Android APK (com.dragon.devdesk) synced directly with Firebase without an online web URL.',
+    steps: [
+      {
+        heading: '1. Register Android App & SHA-1 in Firebase Console',
+        detail:
+          'In Firebase Console -> Project Settings -> Add App -> Android, enter package name com.dragon.devdesk, add your SHA-1 fingerprint, download google-services.json, and place it in android/app/google-services.json (or set GitHub secret GOOGLE_SERVICES_JSON_BASE64).',
+        command: 'cd android && ./gradlew signingReport',
+      },
+      {
+        heading: '2. Build or Download the APK',
+        detail:
+          'Download app-debug.apk from GitHub Actions (dragon-devdesk-android-apk) or build locally with Capacitor + Gradle into android/app/build/outputs/apk/debug/app-debug.apk.',
+        command: 'npm run android:sync && cd android && ./gradlew assembleDebug',
+      },
+      {
+        heading: '3. Install APK on Your Android Phone',
+        detail:
+          'Transfer app-debug.apk to your phone -> tap the file in Files -> enable "Allow from this source" (Install unknown apps) when prompted -> tap Install.',
+      },
+      {
+        heading: '4. Launch & Native Google Sign-In',
+        detail:
+          'Open Dragon DevDesk on your phone -> tap Continue with Google -> choose isurukarunarathna2050@gmail.com in the native Google Account picker to sync live with Linux & Windows.',
+      },
+    ],
+    troubleshooting: [
+      'Error 10 / DEVELOPER_ERROR on sign-in means your APK keystore SHA-1 is missing or mismatched in Firebase Console.',
+      'Make sure android/app/google-services.json is present before running Gradle assembleDebug.',
+      'Offline cached workspace data remains accessible without internet and syncs once reconnected.',
+    ],
+  },
+};
+
 const TOPICS: DocTopic[] = [
+  {
+    id: 'install',
+    title: '00. Installation Manuals (Linux, Windows, Android)',
+    summary:
+      'Step-by-step guides to install Dragon DevDesk locally on Linux and Windows (port 9999 with Desktop Icon) and on Android phones via APK without any online web hosting server.',
+    points: [
+      'Cloud Preview stays on port 3000 while all local desktop installations run on http://localhost:9999.',
+      'Desktop apps delegate Google Sign-In through your system browser on localhost:9999 to avoid embedded WebView blocks.',
+      'Android APK uses Capacitor + native Google Play Services authentication synced directly to your Firebase Firestore workspace.',
+    ],
+  },
   {
     id: 'overview',
     title: '01. Workspace Overview & Firebase Sync',
     summary:
       'Dragon DevDesk v0.4 unifies daily tasks, projects, deadline calendars, LKR invoicing, advance allocations, and expenses in one workspace synced directly via Firebase across Linux/Windows PC and Android.',
     points: [
-      'Install on Linux or Windows Chrome/Edge via the Install App button to run as a standalone local-style desktop window.',
-      'Install on Android Chrome via Add to Home Screen or Install App for thumb-friendly mobile management.',
+      'Install on Linux or Windows via the Electron desktop app (port 9999) or standalone browser Install App button.',
+      'Install on Android via the compiled Capacitor APK or Chrome Add to Home Screen for thumb-friendly mobile management.',
       'All changes sync live through Firebase Firestore locked to your authorized Google account, with offline local cache support.',
     ],
   },
@@ -79,6 +207,8 @@ const TOPICS: DocTopic[] = [
 export const HelpDocsView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState(TOPICS[0].id);
+  const [manualTab, setManualTab] = useState<InstallPlatform>('linux');
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   const visibleTopics = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -92,6 +222,19 @@ export const HelpDocsView: React.FC = () => {
   }, [search]);
 
   const activeTopic = visibleTopics.find((t) => t.id === activeId) || visibleTopics[0] || null;
+  const activeManual = INSTALL_MANUALS[manualTab];
+
+  const handleCopyCommand = async (cmd: string) => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(cmd);
+      setTimeout(() => {
+        setCopiedCmd((curr) => (curr === cmd ? null : curr));
+      }, 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -100,7 +243,7 @@ export const HelpDocsView: React.FC = () => {
           Help & Documentation
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Searchable guide for Dragon DevDesk v0.4 workflows, LKR billing formulas, and Firebase sync.
+          Installation manuals for Linux, Windows (localhost:9999), and Android APK, plus LKR billing guides.
         </p>
       </div>
 
@@ -152,6 +295,90 @@ export const HelpDocsView: React.FC = () => {
                   </li>
                 ))}
               </ul>
+
+              {activeTopic.id === 'install' && (
+                <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ['linux', 'Linux', Laptop],
+                        ['windows', 'Windows', Monitor],
+                        ['android', 'Android APK', Smartphone],
+                      ] as const
+                    ).map(([id, label, Icon]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setManualTab(id)}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                          manualTab === id
+                            ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                      {activeManual.label}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {activeManual.subtitle}
+                    </p>
+
+                    <div className="mt-4 space-y-4">
+                      {activeManual.steps.map((step, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
+                        >
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                            {step.heading}
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            {step.detail}
+                          </p>
+                          {step.command && (
+                            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-slate-900 px-3 py-2 font-mono text-[11px] text-amber-300 dark:bg-slate-950">
+                              <code className="overflow-x-auto whitespace-nowrap">{step.command}</code>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyCommand(step.command!)}
+                                title="Copy command"
+                                className="shrink-0 rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+                              >
+                                {copiedCmd === step.command ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Troubleshooting
+                      </p>
+                      <ul className="mt-2 space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                        {activeManual.troubleshooting.map((tip, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
+                            <span>{tip}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
             </article>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">

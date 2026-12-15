@@ -1,7 +1,13 @@
 node_modules/
-build/
 dist/
+dev-dist/
+release/
 coverage/
+android/app/build/
+android/.gradle/
+android/local.properties
+android/app/google-services.json
+scripts/launch-hidden.vbs
 .DS_Store
 *.log
 .env*
