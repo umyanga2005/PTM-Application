@@ -1,0 +1,6 @@
+{
+  "name": "Dragon WorkDesk",
+  "description": "Personal task, project, calendar, and LKR financial management workspace synced via Supabase across desktop and Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
