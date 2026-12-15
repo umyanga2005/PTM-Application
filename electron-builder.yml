@@ -17,6 +17,8 @@ linux:
     - AppImage
     - deb
   icon: build/icon.png
+  executableName: dragon-devdesk
+  maintainer: Isuru Karunarathna <isurukarunarathna2050@gmail.com>
   category: Office
   synopsis: Personal task, project, calendar, and LKR finance workspace
   desktop:

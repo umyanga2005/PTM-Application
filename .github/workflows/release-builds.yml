@@ -16,8 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-      - run: npm ci
+      - run: npm install
       - run: npm run desktop:build:linux
       - uses: actions/upload-artifact@v4
         with:
@@ -34,8 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-      - run: npm ci
+      - run: npm install
       - run: npm run desktop:build:win
       - uses: actions/upload-artifact@v4
         with:
@@ -51,12 +49,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
-      - run: npm ci
+      - run: npm install
       - name: Build web bundle and sync Capacitor Android
         run: npm run android:sync
       - name: Inject google-services.json if provided in secrets

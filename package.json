@@ -1,7 +1,9 @@
 {
-  "name": "react-example",
+  "name": "dragon-devdesk",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.4.0",
+  "description": "Personal task, project, calendar, and LKR financial management workspace synced via Firebase.",
+  "author": "Isuru Karunarathna <isurukarunarathna2050@gmail.com>",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
