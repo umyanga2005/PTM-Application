@@ -65,24 +65,32 @@ export const AuditLogView: React.FC<{ entries: AuditLogEntry[] }> = ({ entries }
         </div>
       ) : (
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-5 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
-          {filtered.map((entry) => (
-            <div
-              key={entry.id}
-              className="flex flex-col justify-between gap-2 py-3.5 sm:flex-row sm:items-center"
-            >
-              <div>
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {entry.summary}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {entry.entity_type.replace('_', ' ')} · {entry.action.replace('_', ' ')}
-                </p>
+          {filtered.map((entry) => {
+            const displayTime =
+              typeof entry.metadata?.original_created_at === 'string' &&
+              entry.metadata.original_created_at
+                ? entry.metadata.original_created_at
+                : entry.created_at;
+
+            return (
+              <div
+                key={entry.id}
+                className="flex flex-col justify-between gap-2 py-3.5 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {entry.summary}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {entry.entity_type.replace('_', ' ')} · {entry.action.replace('_', ' ')}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">
+                  {formatDateTime(displayTime)}
+                </span>
               </div>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">
-                {formatDateTime(entry.created_at)}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

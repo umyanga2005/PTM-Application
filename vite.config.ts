@@ -12,12 +12,18 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'Dragon WorkDesk',
-          short_name: 'WorkDesk',
-          description: 'Personal task, project, calendar, and LKR financial management workspace.',
+          name: 'Dragon DevDesk',
+          short_name: 'DevDesk',
+          description: 'Personal task, project, calendar, and LKR financial management workspace synced via Firebase.',
           theme_color: '#0B1120',
           background_color: '#0B1120',
           display: 'standalone',

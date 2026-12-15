@@ -38,6 +38,8 @@ export interface Task {
   start_date: string | null;
   due_date: string | null;
   notes: string;
+  assigned_by: string;
+  agreed_amount: number;
   is_archived: boolean;
   recurrence_frequency: RecurrenceFrequency;
   recurrence_end_date: string | null;
@@ -158,9 +160,7 @@ export interface WorkDeskData {
 }
 
 export interface AppConfigResponse {
-  supabaseUrl: string;
-  supabasePublishableKey: string;
-  jwksConfigured: boolean;
-  hasSecretKey: boolean;
-  envConfigured: boolean;
+  app: string;
+  allowedEmail: string;
+  firebaseProjectId: string;
 }

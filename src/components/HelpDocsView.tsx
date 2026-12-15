@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Search } from 'lucide-react';
-import { DRAGON_WORKDESK_SQL } from '../lib/supabaseSchema';
+import { Search } from 'lucide-react';
 
 interface DocTopic {
   id: string;
@@ -12,20 +11,20 @@ interface DocTopic {
 const TOPICS: DocTopic[] = [
   {
     id: 'overview',
-    title: '01. Workspace Overview & Sync',
+    title: '01. Workspace Overview & Firebase Sync',
     summary:
-      'Dragon WorkDesk v0.4 unifies daily tasks, projects, deadline calendars, LKR invoicing, advance allocations, and expenses in one workspace synced across Linux/Windows PC and Android.',
+      'Dragon DevDesk v0.4 unifies daily tasks, projects, deadline calendars, LKR invoicing, advance allocations, and expenses in one workspace synced directly via Firebase across Linux/Windows PC and Android.',
     points: [
       'Install on Linux or Windows Chrome/Edge via the Install App button to run as a standalone local-style desktop window.',
       'Install on Android Chrome via Add to Home Screen or Install App for thumb-friendly mobile management.',
-      'All changes sync live through your personal Supabase account with offline shell caching.',
+      'All changes sync live through Firebase Firestore locked to your authorized Google account, with offline local cache support.',
     ],
   },
   {
     id: 'tasks',
-    title: '02. Tasks, Filtering & Recurring Work',
+    title: '02. Tasks, Agreed Rates & Recurring Work',
     summary:
-      'Track every assignment from Pending to In Progress to Completed with priorities, column resizing, sorting, pagination (10/25/50), archiving, and activity history.',
+      'Track every assignment from Pending to In Progress to Completed with priorities, agreed LKR rates, column resizing, sorting, pagination (10/25/50), archiving, and activity history.',
     points: [
       'Recurring tasks support Daily, Weekly, and Monthly schedules with optional end dates.',
       'Completing a recurring task automatically creates the next occurrence as a new Pending record while preserving the completed task history.',
@@ -36,7 +35,7 @@ const TOPICS: DocTopic[] = [
     id: 'calendar',
     title: '03. Monthly Calendar & Projects',
     summary:
-      'Visualize monthly deadlines with priority cues and group related assignments under projects such as Dragoncare, Client Website, or RNCOE.',
+      'Visualize monthly deadlines with priority cues and group related assignments under projects such as Dragon Care Platform, Dragon POS system, Dragon POD System, and Dragon Shop.',
     points: [
       'Navigate across months, click any day to inspect scheduled deadlines, or click + to schedule a new task directly on that date.',
       'Project views show completion ratios, associated tasks, billed totals, and project expenses in LKR.',
@@ -46,7 +45,7 @@ const TOPICS: DocTopic[] = [
     id: 'invoicing',
     title: '04. Invoices, Drafts & PDF Export',
     summary:
-      'Generate professional LKR invoices directly from completed tasks or custom line items.',
+      'Generate professional LKR invoices directly from completed tasks (auto-filling agreed task amounts) or custom line items.',
     points: [
       'Subtotal = Sum(Quantity x Unit Price); Total = Subtotal - Discount + Tax.',
       'Draft invoices remain editable before issuance. Once issued, totals are protected from draft edits.',
@@ -71,8 +70,8 @@ const TOPICS: DocTopic[] = [
       'Maintain weekly JSON snapshots via Finance -> Database Backup & Restore before major updates.',
     points: [
       '1. Review Dashboard deadlines and unpaid balances each morning.',
-      '2. Log new assignments under their project and set due dates.',
-      '3. Update statuses, invoice completed work, record payments/expenses, and export periodic backups.',
+      '2. Log new assignments under their project with due dates and agreed LKR rates.',
+      '3. Update statuses, invoice completed work, record payments/expenses, and export periodic JSON backups.',
     ],
   },
 ];
@@ -80,7 +79,6 @@ const TOPICS: DocTopic[] = [
 export const HelpDocsView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState(TOPICS[0].id);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   const visibleTopics = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -95,12 +93,6 @@ export const HelpDocsView: React.FC = () => {
 
   const activeTopic = visibleTopics.find((t) => t.id === activeId) || visibleTopics[0] || null;
 
-  const copySql = async () => {
-    await navigator.clipboard.writeText(DRAGON_WORKDESK_SQL);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
-  };
-
   return (
     <div className="space-y-6">
       <div>
@@ -108,7 +100,7 @@ export const HelpDocsView: React.FC = () => {
           Help & Documentation
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Searchable guide for Dragon WorkDesk v0.4 workflows, LKR billing formulas, and Supabase setup.
+          Searchable guide for Dragon DevDesk v0.4 workflows, LKR billing formulas, and Firebase sync.
         </p>
       </div>
 
@@ -166,31 +158,6 @@ export const HelpDocsView: React.FC = () => {
               No documentation topics match your search.
             </div>
           )}
-
-          <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Supabase SQL Schema Reference
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Tables and Row Level Security policies for your Supabase PostgreSQL instance.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void copySql()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                {copiedSql ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                <span>{copiedSql ? 'Copied' : 'Copy SQL'}</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

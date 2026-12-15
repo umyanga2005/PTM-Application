@@ -131,6 +131,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         inv.status !== 'draft' &&
         inv.status !== 'paid' &&
         inv.status !== 'void' &&
+        Boolean(inv.due_date) &&
         inv.due_date < today &&
         inv.total_amount - paid > 0.01;
       if (statusFilter === 'all') return true;
@@ -188,7 +189,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       task_id: t.id,
       description: t.title,
       quantity: 1,
-      unit_price: 0,
+      unit_price: Number(t.agreed_amount || 0),
     }));
     const existingNonEmpty = lines.filter((l) => l.description.trim() !== '' || l.unit_price > 0);
     setLines([...existingNonEmpty, ...newLines]);

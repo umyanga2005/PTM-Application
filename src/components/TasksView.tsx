@@ -14,8 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatCompactLKR,
   formatDateShort,
   formatDateTime,
+  formatLKR,
   isTaskDueSoon,
   isTaskOverdue,
   todayISO,
@@ -107,6 +109,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     start_date: todayISO(),
     due_date: todayISO(),
     notes: '',
+    assigned_by: 'Dragon Group Owner',
+    agreed_amount: 0,
     recurrence_frequency: 'none',
     recurrence_end_date: null,
   });
@@ -125,6 +129,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
         start_date: prefilledDate || todayISO(),
         due_date: prefilledDate || todayISO(),
         notes: '',
+        assigned_by: 'Dragon Group Owner',
+        agreed_amount: 0,
         recurrence_frequency: 'none',
         recurrence_end_date: null,
       });
@@ -235,6 +241,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       start_date: todayISO(),
       due_date: todayISO(),
       notes: '',
+      assigned_by: 'Dragon Group Owner',
+      agreed_amount: 0,
       recurrence_frequency: 'none',
       recurrence_end_date: null,
     });
@@ -252,6 +260,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       start_date: task.start_date,
       due_date: task.due_date,
       notes: task.notes,
+      assigned_by: task.assigned_by || '',
+      agreed_amount: Number(task.agreed_amount || 0),
       recurrence_frequency: task.recurrence_frequency,
       recurrence_end_date: task.recurrence_end_date,
     });
@@ -467,10 +477,19 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         <p className="truncate font-medium text-slate-900 dark:text-slate-100">
                           {task.title}
                         </p>
-                        {task.recurrence_frequency !== 'none' && (
-                          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-                            <Repeat className="h-3 w-3" />
-                            <span>Repeats {task.recurrence_frequency}</span>
+                        {(task.agreed_amount > 0 || task.recurrence_frequency !== 'none') && (
+                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            {task.agreed_amount > 0 && (
+                              <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                                {formatCompactLKR(task.agreed_amount)}
+                              </span>
+                            )}
+                            {task.recurrence_frequency !== 'none' && (
+                              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                                <Repeat className="h-3 w-3" />
+                                <span>Repeats {task.recurrence_frequency}</span>
+                              </span>
+                            )}
                           </p>
                         )}
                       </button>
@@ -845,6 +864,36 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Assigned By
+                  </label>
+                  <input
+                    type="text"
+                    value={formState.assigned_by || ''}
+                    onChange={(e) => setFormState({ ...formState, assigned_by: e.target.value })}
+                    placeholder="e.g., Dragon Group Owner"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Agreed Amount (LKR)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={formState.agreed_amount ?? 0}
+                    onChange={(e) =>
+                      setFormState({ ...formState, agreed_amount: Number(e.target.value || 0) })
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Notes
@@ -954,9 +1003,15 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500 dark:text-slate-400">Created</dt>
-                <dd className="mt-1 font-mono text-slate-900 dark:text-slate-100">
-                  {formatDateShort(selectedTask.created_at)}
+                <dt className="text-slate-500 dark:text-slate-400">Agreed Amount</dt>
+                <dd className="mt-1 font-mono font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {formatLKR(selectedTask.agreed_amount || 0)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 dark:text-slate-400">Assigned By</dt>
+                <dd className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {selectedTask.assigned_by || 'Self / Direct'}
                 </dd>
               </div>
             </dl>

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   BookOpen,
   Calendar,
@@ -12,7 +12,6 @@ import {
   Menu,
   Monitor,
   Moon,
-  RefreshCw,
   Sun,
   Wallet,
   X,
@@ -21,22 +20,23 @@ import { AuditLogView } from './components/AuditLogView';
 import { AuthGate } from './components/AuthGate';
 import { CalendarView } from './components/CalendarView';
 import { DashboardView } from './components/DashboardView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FinanceView } from './components/FinanceView';
 import { HelpDocsView } from './components/HelpDocsView';
 import { InvoicesView } from './components/InvoicesView';
 import { ProjectsView } from './components/ProjectsView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
-import { SchemaSetupBanner } from './components/SchemaSetupBanner';
 import { TasksView } from './components/TasksView';
 import { useOnlineStatus } from './hooks/usePWA';
 import { useWorkDeskStore } from './hooks/useWorkDeskStore';
 import {
-  fetchServerConfig,
-  getSavedPublicSupabaseConfig,
-  getSupabaseClient,
-  savePublicSupabaseConfig,
-} from './lib/supabaseClient';
-import type { AppConfigResponse, NavSection, Task, ThemePreference } from './types/workdesk';
+  ALLOWED_GOOGLE_EMAIL,
+  auth,
+  isAllowedFirebaseUser,
+  signInWithAllowedGoogle,
+  signOutFirebase,
+} from './lib/firebase';
+import type { NavSection, Task, ThemePreference } from './types/workdesk';
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] =
   [
@@ -50,7 +50,7 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ cl
     { id: 'help', label: 'Help & Docs', icon: BookOpen },
   ];
 
-export default function App() {
+function WorkDeskShell() {
   const isOnline = useOnlineStatus();
 
   // Theme management (System-adaptive Light & Dark)
@@ -79,109 +79,46 @@ export default function App() {
     setThemePref((curr) => (curr === 'system' ? 'light' : curr === 'light' ? 'dark' : 'system'));
   };
 
-  // Supabase connection config
-  const [serverConfig, setServerConfig] = useState<AppConfigResponse | null>(null);
-  const [connVersion, setConnVersion] = useState(0);
-  const [configLoading, setConfigLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    fetchServerConfig()
-      .then((cfg) => {
-        if (active) setServerConfig(cfg);
-      })
-      .catch(() => {
-        if (active) {
-          setServerConfig({
-            supabaseUrl: '',
-            supabasePublishableKey: '',
-            jwksConfigured: false,
-            hasSecretKey: false,
-            envConfigured: false,
-          });
-        }
-      })
-      .finally(() => {
-        if (active) setConfigLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const effectiveConnection = useMemo(() => {
-    const saved = getSavedPublicSupabaseConfig();
-    const url = serverConfig?.supabaseUrl || saved.url || '';
-    const publishableKey = serverConfig?.supabasePublishableKey || saved.publishableKey || '';
-    return {
-      url,
-      publishableKey,
-      envConfigured: Boolean(serverConfig?.envConfigured),
-      hasSecretKey: Boolean(serverConfig?.hasSecretKey),
-    };
-  }, [serverConfig, connVersion]);
-
-  const supabase = useMemo(() => {
-    if (!effectiveConnection.url || !effectiveConnection.publishableKey) return null;
-    return getSupabaseClient(effectiveConnection.url, effectiveConnection.publishableKey);
-  }, [effectiveConnection.url, effectiveConnection.publishableKey]);
-
-  const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authDeniedError, setAuthDeniedError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!supabase) {
-      setSession(null);
-      setUser(null);
-      setAuthReady(true);
-      return;
-    }
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (nextUser && !isAllowedFirebaseUser(nextUser)) {
+        const deniedEmail = nextUser.email || 'unknown account';
+        await signOutFirebase();
+        setUser(null);
+        setAuthDeniedError(
+          `Access denied for ${deniedEmail}. Only ${ALLOWED_GOOGLE_EMAIL} can sign in via Google.`
+        );
+        setAuthReady(true);
+        return;
+      }
 
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      setUser(data.session?.user ?? null);
+      setUser(nextUser);
       setAuthReady(true);
+
+      if (nextUser) {
+        setAuthDeniedError(null);
+        try {
+          const idToken = await nextUser.getIdToken();
+          await fetch('/api/verify-session', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+        } catch {
+          // Offline or transient check; Firestore Rules still enforce identity
+        }
+      }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      setAuthReady(true);
-    });
-
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, [supabase]);
-
-  // Verify user JWT with backend @supabase/server endpoint when signed in
-  useEffect(() => {
-    if (!session?.access_token || !effectiveConnection.url || !effectiveConnection.publishableKey) {
-      return;
-    }
-    void fetch('/api/verify-session', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        'x-supabase-url': effectiveConnection.url,
-        'x-supabase-apikey': effectiveConnection.publishableKey,
-      },
-    }).catch(() => {
-      // Offline or unreachable backend; Supabase RLS still enforces auth
-    });
-  }, [session?.access_token, effectiveConnection.url, effectiveConnection.publishableKey]);
+    return () => unsub();
+  }, []);
 
   const store = useWorkDeskStore({
-    supabase,
     user,
-    accessToken: session?.access_token ?? null,
-    supabaseUrl: effectiveConnection.url,
-    supabasePublishableKey: effectiveConnection.publishableKey,
+    authReady,
     isOnline,
   });
 
@@ -194,31 +131,27 @@ export default function App() {
   const [newInvoiceSignal, setNewInvoiceSignal] = useState(0);
   const [newExpenseSignal, setNewExpenseSignal] = useState(0);
 
-  const handleSignIn = async (email: string, password: string) => {
-    if (!supabase) throw new Error('Supabase client is not configured.');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-  };
-
-  const handleSignUp = async (email: string, password: string) => {
-    if (!supabase) throw new Error('Supabase client is not configured.');
-    const { error } = await supabase.auth.signUp({ email, password });
-    if (error) throw error;
+  const handleGoogleSignIn = async () => {
+    setAuthDeniedError(null);
+    await signInWithAllowedGoogle();
   };
 
   const handleSignOut = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    await signOutFirebase();
     setSelectedTask(null);
   };
 
-  if (configLoading || !authReady) {
+  if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-[#0B1120]">
         <div className="text-center">
-          <img src="/icon.svg" alt="Dragon WorkDesk" className="mx-auto h-10 w-10 rounded-xl" />
+          <img
+            src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+            alt="Dragon DevDesk"
+            className="mx-auto h-12 w-12 rounded-xl object-contain"
+          />
           <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
-            Loading Dragon WorkDesk...
+            Loading Dragon DevDesk...
           </p>
         </div>
       </div>
@@ -228,17 +161,7 @@ export default function App() {
   if (!user) {
     return (
       <>
-        <AuthGate
-          supabaseUrl={effectiveConnection.url}
-          supabasePublishableKey={effectiveConnection.publishableKey}
-          envConfigured={effectiveConnection.envConfigured}
-          onSaveConnection={(url, key) => {
-            savePublicSupabaseConfig(url, key);
-            setConnVersion((v) => v + 1);
-          }}
-          onSignIn={handleSignIn}
-          onSignUp={handleSignUp}
-        />
+        <AuthGate externalError={authDeniedError} onGoogleSignIn={handleGoogleSignIn} />
         <OfflineIndicator />
       </>
     );
@@ -252,9 +175,13 @@ export default function App() {
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-slate-200 bg-white p-4 md:flex dark:border-slate-800 dark:bg-slate-900">
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-2 pt-1">
-            <img src="/icon.svg" alt="Dragon WorkDesk" className="h-8 w-8 rounded-lg" />
+            <img
+              src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+              alt="Dragon DevDesk"
+              className="h-9 w-9 rounded-lg object-contain"
+            />
             <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-              Dragon WorkDesk
+              Dragon DevDesk
             </span>
           </div>
 
@@ -287,7 +214,7 @@ export default function App() {
               {user.email}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isOnline ? 'Synced via Supabase' : 'Offline Cache'}
+              {isOnline ? 'Synced via Firebase' : 'Offline Cache'}
             </p>
           </div>
           <button
@@ -303,25 +230,20 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Utility Header (Desktop & Mobile <= 56px) */}
+        {/* Top Utility Header */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt="Dragon WorkDesk" className="h-7 w-7 rounded-md md:hidden" />
+            <img
+              src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+              alt="Dragon DevDesk"
+              className="h-8 w-8 rounded-md object-contain md:hidden"
+            />
             <span className="truncate font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               {activeNavItem.label}
             </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void store.reload()}
-              title="Refresh sync"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <RefreshCw className={`h-4 w-4 ${store.loading ? 'animate-spin' : ''}`} />
-            </button>
-
             <button
               type="button"
               onClick={cycleTheme}
@@ -350,122 +272,116 @@ export default function App() {
             </div>
           )}
 
-          {store.needsSchemaSetup ? (
-            <SchemaSetupBanner onRetry={() => void store.reload()} loading={store.loading} />
-          ) : (
-            <>
-              {section === 'dashboard' && (
-                <DashboardView
-                  data={store.data}
-                  invoicePaidMap={store.invoicePaidMap}
-                  advanceAllocatedMap={store.advanceAllocatedMap}
-                  onNavigate={setSection}
-                  onQuickNewTask={() => {
-                    setPrefilledTaskDate(null);
-                    setSection('tasks');
-                    setNewTaskSignal((n) => n + 1);
-                  }}
-                  onQuickNewInvoice={() => {
-                    setSection('invoices');
-                    setNewInvoiceSignal((n) => n + 1);
-                  }}
-                  onQuickNewExpense={() => {
-                    setSection('finance');
-                    setNewExpenseSignal((n) => n + 1);
-                  }}
-                  onSelectTask={(task) => {
-                    setSelectedTask(task);
-                    setSection('tasks');
-                  }}
-                  onSeedSample={store.seedSampleWorkspace}
-                />
-              )}
-
-              {section === 'tasks' && (
-                <TasksView
-                  tasks={store.data.tasks}
-                  projects={store.data.projects}
-                  taskActivity={store.data.taskActivity}
-                  selectedTask={selectedTask}
-                  onSelectTask={setSelectedTask}
-                  openCreateModalSignal={newTaskSignal}
-                  prefilledDate={prefilledTaskDate}
-                  onCreateTask={store.createTask}
-                  onUpdateTask={store.updateTask}
-                  onChangeStatus={store.changeTaskStatus}
-                  onToggleArchive={store.toggleArchiveTask}
-                />
-              )}
-
-              {section === 'calendar' && (
-                <CalendarView
-                  tasks={store.data.tasks}
-                  projects={store.data.projects}
-                  onSelectTask={(task) => {
-                    setSelectedTask(task);
-                    setSection('tasks');
-                  }}
-                  onQuickCreateOnDate={(iso) => {
-                    setPrefilledTaskDate(iso);
-                    setSection('tasks');
-                    setNewTaskSignal((n) => n + 1);
-                  }}
-                />
-              )}
-
-              {section === 'projects' && (
-                <ProjectsView
-                  projects={store.data.projects}
-                  tasks={store.data.tasks}
-                  invoices={store.data.invoices}
-                  expenses={store.data.expenses}
-                  onCreateProject={store.createProject}
-                  onUpdateProject={store.updateProject}
-                  onSelectTask={(task) => {
-                    setSelectedTask(task);
-                    setSection('tasks');
-                  }}
-                />
-              )}
-
-              {section === 'invoices' && (
-                <InvoicesView
-                  invoices={store.data.invoices}
-                  invoiceItems={store.data.invoiceItems}
-                  projects={store.data.projects}
-                  tasks={store.data.tasks}
-                  invoicePaidMap={store.invoicePaidMap}
-                  openCreateSignal={newInvoiceSignal}
-                  onCreateInvoice={store.createInvoice}
-                  onUpdateDraftInvoice={store.updateDraftInvoice}
-                  onIssueInvoice={store.issueInvoice}
-                  onVoidInvoice={store.voidInvoice}
-                  onRecordPayment={store.recordPayment}
-                />
-              )}
-
-              {section === 'finance' && (
-                <FinanceView
-                  data={store.data}
-                  invoicePaidMap={store.invoicePaidMap}
-                  advanceAllocatedMap={store.advanceAllocatedMap}
-                  hasSecretKey={effectiveConnection.hasSecretKey}
-                  openExpenseSignal={newExpenseSignal}
-                  onRecordPayment={store.recordPayment}
-                  onRecordAdvance={store.recordAdvance}
-                  onAllocateAdvance={store.allocateAdvance}
-                  onCreateExpense={store.createExpense}
-                  onDeleteExpense={store.deleteExpense}
-                  onExportBackup={store.exportBackup}
-                  onRestoreBackup={store.restoreBackup}
-                />
-              )}
-
-              {section === 'audit' && <AuditLogView entries={store.data.auditLog} />}
-
-              {section === 'help' && <HelpDocsView />}
-            </>
+          {section === 'dashboard' && (
+            <DashboardView
+              data={store.data}
+              invoicePaidMap={store.invoicePaidMap}
+              advanceAllocatedMap={store.advanceAllocatedMap}
+              onNavigate={setSection}
+              onQuickNewTask={() => {
+                setPrefilledTaskDate(null);
+                setSection('tasks');
+                setNewTaskSignal((n) => n + 1);
+              }}
+              onQuickNewInvoice={() => {
+                setSection('invoices');
+                setNewInvoiceSignal((n) => n + 1);
+              }}
+              onQuickNewExpense={() => {
+                setSection('finance');
+                setNewExpenseSignal((n) => n + 1);
+              }}
+              onSelectTask={(task) => {
+                setSelectedTask(task);
+                setSection('tasks');
+              }}
+              onSeedSample={store.seedSampleWorkspace}
+            />
           )}
+
+          {section === 'tasks' && (
+            <TasksView
+              tasks={store.data.tasks}
+              projects={store.data.projects}
+              taskActivity={store.data.taskActivity}
+              selectedTask={selectedTask}
+              onSelectTask={setSelectedTask}
+              openCreateModalSignal={newTaskSignal}
+              prefilledDate={prefilledTaskDate}
+              onCreateTask={store.createTask}
+              onUpdateTask={store.updateTask}
+              onChangeStatus={store.changeTaskStatus}
+              onToggleArchive={store.toggleArchiveTask}
+            />
+          )}
+
+          {section === 'calendar' && (
+            <CalendarView
+              tasks={store.data.tasks}
+              projects={store.data.projects}
+              onSelectTask={(task) => {
+                setSelectedTask(task);
+                setSection('tasks');
+              }}
+              onQuickCreateOnDate={(iso) => {
+                setPrefilledTaskDate(iso);
+                setSection('tasks');
+                setNewTaskSignal((n) => n + 1);
+              }}
+            />
+          )}
+
+          {section === 'projects' && (
+            <ProjectsView
+              projects={store.data.projects}
+              tasks={store.data.tasks}
+              invoices={store.data.invoices}
+              expenses={store.data.expenses}
+              onCreateProject={store.createProject}
+              onUpdateProject={store.updateProject}
+              onSelectTask={(task) => {
+                setSelectedTask(task);
+                setSection('tasks');
+              }}
+            />
+          )}
+
+          {section === 'invoices' && (
+            <InvoicesView
+              invoices={store.data.invoices}
+              invoiceItems={store.data.invoiceItems}
+              projects={store.data.projects}
+              tasks={store.data.tasks}
+              invoicePaidMap={store.invoicePaidMap}
+              openCreateSignal={newInvoiceSignal}
+              onCreateInvoice={store.createInvoice}
+              onUpdateDraftInvoice={store.updateDraftInvoice}
+              onIssueInvoice={store.issueInvoice}
+              onVoidInvoice={store.voidInvoice}
+              onRecordPayment={store.recordPayment}
+            />
+          )}
+
+          {section === 'finance' && (
+            <FinanceView
+              data={store.data}
+              invoicePaidMap={store.invoicePaidMap}
+              advanceAllocatedMap={store.advanceAllocatedMap}
+              openExpenseSignal={newExpenseSignal}
+              onRecordPayment={store.recordPayment}
+              onRecordAdvance={store.recordAdvance}
+              onAllocateAdvance={store.allocateAdvance}
+              onCreateExpense={store.createExpense}
+              onDeleteExpense={store.deleteExpense}
+              onExportBackup={store.exportBackup}
+              onRestoreBackup={store.restoreBackup}
+              onImportCSV={() => store.importAttachedCSVData(false)}
+            />
+          )}
+
+          {section === 'audit' && <AuditLogView entries={store.data.auditLog} />}
+
+          {section === 'help' && <HelpDocsView />}
         </main>
       </div>
 
@@ -597,5 +513,13 @@ export default function App() {
 
       <OfflineIndicator />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <WorkDeskShell />
+    </ErrorBoundary>
   );
 }

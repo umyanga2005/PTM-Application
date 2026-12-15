@@ -1,0 +1,2 @@
+﻿id,number,invoice_date,due_date,status,subtotal,discount,tax,total,notes,created_at
+1,DG-2026-0001,2026-12-14,,issued,8000.0,0.0,0.0,8000.0,,2026-12-14 14:34:38
