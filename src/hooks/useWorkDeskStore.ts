@@ -38,6 +38,8 @@ import type {
   RecurrenceFrequency,
   Task,
   TaskActivity,
+  TaskBillingInfo,
+  TaskBillingState,
   TaskPriority,
   TaskStatus,
   WorkDeskData,
@@ -516,6 +518,49 @@ export function useWorkDeskStore(params: {
     }
     return map;
   }, [data.advanceAllocations]);
+
+  const taskBillingMap = useMemo(() => {
+    const map = new Map<string, TaskBillingInfo>();
+    const invoiceById = new Map<string, Invoice>();
+    for (const inv of data.invoices) {
+      invoiceById.set(inv.id, inv);
+    }
+
+    const rank: Record<TaskBillingState, number> = {
+      unbilled: 0,
+      draft: 1,
+      invoiced: 2,
+      paid: 3,
+    };
+
+    for (const item of data.invoiceItems) {
+      if (!item.task_id) continue;
+      const inv = invoiceById.get(item.invoice_id);
+      if (!inv || inv.status === 'void') continue;
+
+      const paidAmt = invoicePaidMap.get(inv.id) || 0;
+      const isFullyPaid =
+        inv.status === 'paid' ||
+        (inv.status !== 'draft' && inv.total_amount > 0 && paidAmt >= inv.total_amount - 0.01);
+
+      const nextState: TaskBillingState = isFullyPaid
+        ? 'paid'
+        : inv.status === 'draft'
+          ? 'draft'
+          : 'invoiced';
+
+      const prev = map.get(item.task_id);
+      if (!prev || rank[nextState] >= rank[prev.state]) {
+        map.set(item.task_id, {
+          state: nextState,
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoice_number,
+        });
+      }
+    }
+
+    return map;
+  }, [data.invoices, data.invoiceItems, invoicePaidMap]);
 
   // Project mutations
   const createProject = async (input: {
@@ -1787,6 +1832,7 @@ export function useWorkDeskStore(params: {
     dismissToast: () => setToast(null),
     invoicePaidMap,
     advanceAllocatedMap,
+    taskBillingMap,
     refreshDatabase,
     createProject,
     updateProject,

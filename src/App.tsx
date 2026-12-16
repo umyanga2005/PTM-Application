@@ -349,6 +349,7 @@ function WorkDeskShell() {
               tasks={store.data.tasks}
               projects={store.data.projects}
               taskActivity={store.data.taskActivity}
+              taskBillingMap={store.taskBillingMap}
               selectedTask={selectedTask}
               onSelectTask={setSelectedTask}
               openCreateModalSignal={newTaskSignal}
@@ -398,6 +399,7 @@ function WorkDeskShell() {
               projects={store.data.projects}
               tasks={store.data.tasks}
               invoicePaidMap={store.invoicePaidMap}
+              taskBillingMap={store.taskBillingMap}
               openCreateSignal={newInvoiceSignal}
               onCreateInvoice={store.createInvoice}
               onUpdateDraftInvoice={store.updateDraftInvoice}

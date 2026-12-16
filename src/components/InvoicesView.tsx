@@ -6,6 +6,7 @@ import {
   Edit3,
   FileText,
   Plus,
+  Search,
   Send,
   Trash2,
   Wallet,
@@ -19,7 +20,14 @@ import {
   todayISO,
 } from '../lib/formatters';
 import type { InvoiceInput, InvoiceLineInput } from '../hooks/useWorkDeskStore';
-import type { Invoice, InvoiceItem, InvoiceStatus, Project, Task } from '../types/workdesk';
+import type {
+  Invoice,
+  InvoiceItem,
+  InvoiceStatus,
+  Project,
+  Task,
+  TaskBillingInfo,
+} from '../types/workdesk';
 
 interface InvoicesViewProps {
   invoices: Invoice[];
@@ -27,6 +35,7 @@ interface InvoicesViewProps {
   projects: Project[];
   tasks: Task[];
   invoicePaidMap: Map<string, number>;
+  taskBillingMap: Map<string, TaskBillingInfo>;
   openCreateSignal: number;
   onCreateInvoice: (input: InvoiceInput) => Promise<void>;
   onUpdateDraftInvoice: (invoice: Invoice, input: InvoiceInput) => Promise<void>;
@@ -48,6 +57,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   projects,
   tasks,
   invoicePaidMap,
+  taskBillingMap,
   openCreateSignal,
   onCreateInvoice,
   onUpdateDraftInvoice,
@@ -82,13 +92,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   ]);
   const [showTaskPicker, setShowTaskPicker] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [taskSearch, setTaskSearch] = useState('');
+  const [pickerProjectScope, setPickerProjectScope] = useState<'current' | 'all'>('current');
 
   const lastSignalRef = useRef(0);
   if (openCreateSignal !== lastSignalRef.current) {
     lastSignalRef.current = openCreateSignal;
     if (openCreateSignal > 0 && !modalOpen) {
+      const defaultProjId = projects[0]?.id || null;
       setEditingDraft(null);
-      setProjectId(projects[0]?.id || null);
+      setProjectId(defaultProjId);
       setClientName(projects[0]?.client_name || '');
       setClientEmail('');
       setIssueDate(todayISO());
@@ -98,6 +111,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       setNotes('');
       setLines([{ description: '', quantity: 1, unit_price: 0 }]);
       setSelectedTaskIds([]);
+      setTaskSearch('');
+      setPickerProjectScope(defaultProjId ? 'current' : 'all');
+      setShowTaskPicker(false);
       setModalOpen(true);
     }
   }
@@ -118,9 +134,52 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     return m;
   }, [invoiceItems]);
 
-  const completedTasks = useMemo(
-    () => tasks.filter((t) => t.status === 'completed' && !t.is_archived),
-    [tasks]
+  const activeModalTaskIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const line of lines) {
+      if (line.task_id) ids.add(line.task_id);
+    }
+    return ids;
+  }, [lines]);
+
+  // Only completed, non-archived tasks that are not paid and not linked to any active non-void invoice
+  const unbilledCompletedTasks = useMemo(
+    () =>
+      tasks.filter((t) => {
+        if (t.status !== 'completed' || t.is_archived) return false;
+        if (activeModalTaskIds.has(t.id)) return false;
+        const billing = taskBillingMap.get(t.id);
+        if (!billing || billing.state === 'unbilled') return true;
+        if (editingDraft && billing.invoiceId === editingDraft.id) return true;
+        return false;
+      }),
+    [tasks, activeModalTaskIds, taskBillingMap, editingDraft]
+  );
+
+  const visiblePickerTasks = useMemo(() => {
+    const q = taskSearch.trim().toLowerCase();
+    return unbilledCompletedTasks.filter((t) => {
+      if (projectId && pickerProjectScope === 'current' && t.project_id !== projectId) {
+        return false;
+      }
+      if (!q) return true;
+      const projName = (t.project_id ? projectMap.get(t.project_id)?.name : '') || '';
+      return `${t.title} ${t.notes} ${projName}`.toLowerCase().includes(q);
+    });
+  }, [unbilledCompletedTasks, projectId, pickerProjectScope, taskSearch, projectMap]);
+
+  const visiblePickerIds = useMemo(() => visiblePickerTasks.map((t) => t.id), [visiblePickerTasks]);
+  const allVisibleSelected =
+    visiblePickerIds.length > 0 && visiblePickerIds.every((id) => selectedTaskIds.includes(id));
+
+  const selectedPickedTasks = useMemo(
+    () => unbilledCompletedTasks.filter((t) => selectedTaskIds.includes(t.id)),
+    [unbilledCompletedTasks, selectedTaskIds]
+  );
+
+  const selectedPickedTotal = useMemo(
+    () => selectedPickedTasks.reduce((sum, t) => sum + Number(t.agreed_amount || 0), 0),
+    [selectedPickedTasks]
   );
 
   const filteredInvoices = useMemo(() => {
@@ -141,8 +200,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   }, [invoices, statusFilter, invoicePaidMap]);
 
   const openCreateModal = () => {
+    const defaultProjId = projects[0]?.id || null;
     setEditingDraft(null);
-    setProjectId(projects[0]?.id || null);
+    setProjectId(defaultProjId);
     setClientName(projects[0]?.client_name || '');
     setClientEmail('');
     setIssueDate(todayISO());
@@ -152,6 +212,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     setNotes('');
     setLines([{ description: '', quantity: 1, unit_price: 0 }]);
     setSelectedTaskIds([]);
+    setTaskSearch('');
+    setPickerProjectScope(defaultProjId ? 'current' : 'all');
     setShowTaskPicker(false);
     setModalOpen(true);
   };
@@ -178,14 +240,25 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           }))
         : [{ description: '', quantity: 1, unit_price: 0 }]
     );
+    setSelectedTaskIds([]);
+    setTaskSearch('');
+    setPickerProjectScope(inv.project_id ? 'current' : 'all');
     setShowTaskPicker(false);
     setModalOpen(true);
   };
 
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visiblePickerIds);
+      setSelectedTaskIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedTaskIds((prev) => Array.from(new Set([...prev, ...visiblePickerIds])));
+    }
+  };
+
   const importSelectedTasks = () => {
-    const picked = completedTasks.filter((t) => selectedTaskIds.includes(t.id));
-    if (picked.length === 0) return;
-    const newLines: InvoiceLineInput[] = picked.map((t) => ({
+    if (selectedPickedTasks.length === 0) return;
+    const newLines: InvoiceLineInput[] = selectedPickedTasks.map((t) => ({
       task_id: t.id,
       description: t.title,
       quantity: 1,
@@ -194,6 +267,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     const existingNonEmpty = lines.filter((l) => l.description.trim() !== '' || l.unit_price > 0);
     setLines([...existingNonEmpty, ...newLines]);
     setSelectedTaskIds([]);
+    setTaskSearch('');
     setShowTaskPicker(false);
   };
 
@@ -482,6 +556,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     onChange={(e) => {
                       const nextId = e.target.value || null;
                       setProjectId(nextId);
+                      setPickerProjectScope(nextId ? 'current' : 'all');
+                      setSelectedTaskIds([]);
                       const proj = projects.find((p) => p.id === nextId);
                       if (proj?.client_name && !clientName) {
                         setClientName(proj.client_name);
@@ -557,21 +633,23 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Line Items
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setShowTaskPicker((v) => !v)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                     >
                       <CheckSquare className="h-3.5 w-3.5 text-amber-600" />
-                      <span>From Completed Tasks</span>
+                      <span>
+                        From Completed Tasks ({unbilledCompletedTasks.length})
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         setLines([...lines, { description: '', quantity: 1, unit_price: 0 }])
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-slate-800"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-slate-800 whitespace-nowrap shrink-0"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Add Row</span>
@@ -580,41 +658,144 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 </div>
 
                 {showTaskPicker && (
-                  <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-                    {completedTasks.length === 0 ? (
-                      <p className="text-xs text-slate-500">
-                        No completed tasks available to import.
+                  <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={taskSearch}
+                          onChange={(e) => setTaskSearch(e.target.value)}
+                          placeholder="Search unbilled completed tasks..."
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {projectId && (
+                          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                            <button
+                              type="button"
+                              onClick={() => setPickerProjectScope('current')}
+                              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+                                pickerProjectScope === 'current'
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                              }`}
+                            >
+                              This Project
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPickerProjectScope('all')}
+                              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+                                pickerProjectScope === 'all'
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                              }`}
+                            >
+                              All Projects
+                            </button>
+                          </div>
+                        )}
+
+                        {visiblePickerTasks.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={toggleSelectAllVisible}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                          >
+                            {allVisibleSelected ? 'Deselect All' : 'Select All'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {unbilledCompletedTasks.length === 0 ? (
+                      <p className="py-2 text-xs text-slate-500 dark:text-slate-400">
+                        No unbilled completed tasks available. Completed tasks already on a paid or
+                        active invoice are hidden automatically.
                       </p>
+                    ) : visiblePickerTasks.length === 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span>No unbilled completed tasks match your current filter.</span>
+                        {projectId && pickerProjectScope === 'current' && !taskSearch.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setPickerProjectScope('all')}
+                            className="font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                          >
+                            Show All Projects ({unbilledCompletedTasks.length})
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <>
-                        <div className="max-h-36 space-y-1.5 overflow-y-auto">
-                          {completedTasks.map((t) => (
-                            <label
-                              key={t.id}
-                              className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={selectedTaskIds.includes(t.id)}
-                                onChange={(e) =>
-                                  setSelectedTaskIds((prev) =>
-                                    e.target.checked
-                                      ? [...prev, t.id]
-                                      : prev.filter((id) => id !== t.id)
-                                  )
-                                }
-                              />
-                              <span className="truncate">{t.title}</span>
-                            </label>
-                          ))}
+                        <div className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+                          {visiblePickerTasks.map((t) => {
+                            const proj = t.project_id ? projectMap.get(t.project_id) : null;
+                            const checked = selectedTaskIds.includes(t.id);
+                            return (
+                              <label
+                                key={t.id}
+                                className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/50"
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setSelectedTaskIds((prev) =>
+                                        e.target.checked
+                                          ? [...prev, t.id]
+                                          : prev.filter((id) => id !== t.id)
+                                      )
+                                    }
+                                    className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                                      {t.title}
+                                    </p>
+                                    {(pickerProjectScope === 'all' || !projectId) && (
+                                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                        {proj ? proj.name : 'General'}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                                  {formatLKR(t.agreed_amount || 0)}
+                                </span>
+                              </label>
+                            );
+                          })}
                         </div>
-                        <button
-                          type="button"
-                          onClick={importSelectedTasks}
-                          className="mt-2 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"
-                        >
-                          Add Selected Tasks
-                        </button>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                            {selectedPickedTasks.length} selected · {formatLKR(selectedPickedTotal)}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {selectedPickedTasks.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedTaskIds([])}
+                                className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                Clear
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={selectedPickedTasks.length === 0}
+                              onClick={importSelectedTasks}
+                              className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-45 whitespace-nowrap shrink-0"
+                            >
+                              Add Selected Tasks ({selectedPickedTasks.length})
+                            </button>
+                          </div>
+                        </div>
                       </>
                     )}
                   </div>

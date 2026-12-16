@@ -28,6 +28,7 @@ import type {
   RecurrenceFrequency,
   Task,
   TaskActivity,
+  TaskBillingInfo,
   TaskPriority,
   TaskStatus,
 } from '../types/workdesk';
@@ -36,6 +37,7 @@ interface TasksViewProps {
   tasks: Task[];
   projects: Project[];
   taskActivity: TaskActivity[];
+  taskBillingMap: Map<string, TaskBillingInfo>;
   selectedTask: Task | null;
   onSelectTask: (task: Task | null) => void;
   openCreateModalSignal: number;
@@ -65,6 +67,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
   projects,
   taskActivity,
+  taskBillingMap,
   selectedTask,
   onSelectTask,
   openCreateModalSignal,
@@ -76,7 +79,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 }) => {
   // Search & filters
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus | 'completed_unbilled'>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | TaskPriority>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [deadlineFilter, setDeadlineFilter] = useState<'all' | 'overdue' | 'today' | 'week'>('all');
@@ -150,7 +153,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
     return tasks.filter((t) => {
       if (t.is_archived !== showArchived) return false;
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (statusFilter === 'completed_unbilled') {
+        const billingState = taskBillingMap.get(t.id)?.state || 'unbilled';
+        if (t.status !== 'completed' || billingState !== 'unbilled') return false;
+      } else if (statusFilter !== 'all' && t.status !== statusFilter) {
+        return false;
+      }
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
       if (projectFilter !== 'all' && t.project_id !== projectFilter) return false;
 
@@ -167,6 +175,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     });
   }, [
     tasks,
+    taskBillingMap,
     showArchived,
     statusFilter,
     priorityFilter,
@@ -289,6 +298,39 @@ export const TasksView: React.FC<TasksViewProps> = ({
     return taskActivity.filter((a) => a.task_id === selectedTask.id);
   }, [selectedTask, taskActivity]);
 
+  const renderBillingLabel = (task: Task) => {
+    const billing = taskBillingMap.get(task.id);
+    if (billing?.state === 'paid') {
+      return (
+        <span className="font-medium text-emerald-600 dark:text-emerald-400">
+          Paid · {billing.invoiceNumber}
+        </span>
+      );
+    }
+    if (billing?.state === 'invoiced') {
+      return (
+        <span className="font-medium text-amber-600 dark:text-amber-400">
+          Invoiced · {billing.invoiceNumber}
+        </span>
+      );
+    }
+    if (billing?.state === 'draft') {
+      return (
+        <span className="font-medium text-slate-600 dark:text-slate-300">
+          Draft · {billing.invoiceNumber}
+        </span>
+      );
+    }
+    if (task.status === 'completed' && !task.is_archived) {
+      return (
+        <span className="font-medium text-sky-600 dark:text-sky-400">
+          Unbilled
+        </span>
+      );
+    }
+    return null;
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -350,7 +392,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         <select
           value={statusFilter}
           onChange={(e) => {
-            setStatusFilter(e.target.value as 'all' | TaskStatus);
+            setStatusFilter(e.target.value as 'all' | TaskStatus | 'completed_unbilled');
             setPage(1);
           }}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 min-h-[40px]"
@@ -359,6 +401,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           <option value="pending">Pending</option>
           <option value="in_progress">In Progress</option>
           <option value="completed">Completed</option>
+          <option value="completed_unbilled">Completed · Unbilled</option>
         </select>
 
         <select
@@ -463,6 +506,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               pagedTasks.map((task) => {
                 const proj = task.project_id ? projectMap.get(task.project_id) : null;
                 const overdue = isTaskOverdue(task.due_date, task.status);
+                const billingTag = renderBillingLabel(task);
                 return (
                   <tr
                     key={task.id}
@@ -477,12 +521,20 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         <p className="truncate font-medium text-slate-900 dark:text-slate-100">
                           {task.title}
                         </p>
-                        {(task.agreed_amount > 0 || task.recurrence_frequency !== 'none') && (
+                        {(task.agreed_amount > 0 ||
+                          task.recurrence_frequency !== 'none' ||
+                          billingTag !== null) && (
                           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                             {task.agreed_amount > 0 && (
                               <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                                 {formatCompactLKR(task.agreed_amount)}
                               </span>
+                            )}
+                            {billingTag && (
+                              <>
+                                {task.agreed_amount > 0 && <span aria-hidden="true">·</span>}
+                                {billingTag}
+                              </>
                             )}
                             {task.recurrence_frequency !== 'none' && (
                               <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
@@ -579,6 +631,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           pagedTasks.map((task) => {
             const proj = task.project_id ? projectMap.get(task.project_id) : null;
             const overdue = isTaskOverdue(task.due_date, task.status);
+            const billingTag = renderBillingLabel(task);
             return (
               <div
                 key={task.id}
@@ -593,11 +646,28 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {task.title}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {proj ? proj.name : 'General'} · {task.priority} ·{' '}
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <span>{proj ? proj.name : 'General'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{task.priority}</span>
+                      <span aria-hidden="true">·</span>
                       <span className={overdue ? 'font-semibold text-red-600 dark:text-red-400' : ''}>
                         {formatDateShort(task.due_date)}
                       </span>
+                      {task.agreed_amount > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {formatCompactLKR(task.agreed_amount)}
+                          </span>
+                        </>
+                      )}
+                      {billingTag && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          {billingTag}
+                        </>
+                      )}
                     </p>
                   </button>
                   <button
@@ -1012,6 +1082,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 <dt className="text-slate-500 dark:text-slate-400">Assigned By</dt>
                 <dd className="mt-1 font-medium text-slate-900 dark:text-slate-100">
                   {selectedTask.assigned_by || 'Self / Direct'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 dark:text-slate-400">Billing Status</dt>
+                <dd className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {renderBillingLabel(selectedTask) || (
+                    <span className="text-slate-500 dark:text-slate-400">Not Invoiced</span>
+                  )}
                 </dd>
               </div>
             </dl>

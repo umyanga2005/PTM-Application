@@ -4,6 +4,13 @@ export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly';
 export type ProjectStatus = 'active' | 'completed' | 'archived';
 export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'void';
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type TaskBillingState = 'unbilled' | 'draft' | 'invoiced' | 'paid';
+
+export interface TaskBillingInfo {
+  state: TaskBillingState;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+}
 
 export type NavSection =
   | 'dashboard'
