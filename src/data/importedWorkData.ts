@@ -40,6 +40,15 @@ export const IMPORTED_PROJECTS = [
     "color": "#16A34A",
     "status": "active",
     "original_created_at": "2026-12-13 13:26:34"
+  },
+  {
+    "id": "csv_proj_5",
+    "name": "Dragon Network FTP Share",
+    "client_name": "Dragon Group",
+    "description": "Dragon Group Local Area Networg Files and Printers Sharing webapplication Softwere",
+    "color": "#0D9488",
+    "status": "active",
+    "original_created_at": "2026-12-15 13:38:18"
   }
 ];
 
@@ -410,7 +419,7 @@ export const IMPORTED_TASKS = [
     "title": "Care - Images Dupplicating",
     "description": "Care - Need check SYstem inside same cloth size charts sending time our system make copies inside server.",
     "priority": "medium",
-    "status": "pending",
+    "status": "completed",
     "start_date": "2026-12-15",
     "due_date": "2026-12-15",
     "notes": "",
@@ -421,7 +430,7 @@ export const IMPORTED_TASKS = [
     "recurrence_end_date": null,
     "next_occurrence_date": null,
     "parent_task_id": null,
-    "completed_at": null,
+    "completed_at": "2026-12-15T21:37:04",
     "original_created_at": "2026-12-15 00:19:36"
   },
   {
@@ -443,6 +452,146 @@ export const IMPORTED_TASKS = [
     "parent_task_id": null,
     "completed_at": null,
     "original_created_at": "2026-12-15 00:30:37"
+  },
+  {
+    "id": "csv_task_21",
+    "project_id": "csv_proj_3",
+    "title": "POD - Reseller Orders Staus to \"To_Pack\"",
+    "description": "POD sellers Placed non-customizd order after very need chnage to \"To_Pack\" Status for direct packing.",
+    "priority": "medium",
+    "status": "completed",
+    "start_date": "2026-12-15",
+    "due_date": null,
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 250,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": "2026-12-15",
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": "2026-12-15T20:51:36",
+    "original_created_at": "2026-12-15 12:29:16"
+  },
+  {
+    "id": "csv_task_22",
+    "project_id": "csv_proj_1",
+    "title": "Care - Add download option for All Images and PDFs",
+    "description": "Care received all Images and PDFs and other documents need give Download option.",
+    "priority": "high",
+    "status": "completed",
+    "start_date": "2026-12-15",
+    "due_date": null,
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 500,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": "2026-12-15",
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": "2026-12-15T21:36:33",
+    "original_created_at": "2026-12-15 12:42:22"
+  },
+  {
+    "id": "csv_task_23",
+    "project_id": "csv_proj_3",
+    "title": "POD - Reseller Non Customize Orders - Full COD",
+    "description": "POD - Reseller Non Customize Orders need give Full COD orders.",
+    "priority": "medium",
+    "status": "completed",
+    "start_date": "2026-12-15",
+    "due_date": "2026-12-15",
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 250,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": null,
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": "2026-12-15T20:33:00",
+    "original_created_at": "2026-12-15 13:06:19"
+  },
+  {
+    "id": "csv_task_24",
+    "project_id": "csv_proj_5",
+    "title": "Network File Transfer softwere & Printer share",
+    "description": "Network File Transfer softwere & Printer share Softwere Development",
+    "priority": "high",
+    "status": "in_progress",
+    "start_date": "2026-12-15",
+    "due_date": "2026-12-15",
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 5000,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": null,
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": null,
+    "original_created_at": "2026-12-15 13:37:13"
+  },
+  {
+    "id": "csv_task_25",
+    "project_id": "csv_proj_3",
+    "title": "POD - Printer new Settings and small barcode printer",
+    "description": "POD after Customization Print after need auto print small barcode bill with Order ID, tracking and Tracking based barcode. Also need Settings tab for setup printer role pc connected printers list and configure which printer need auto print after order status chnage to \"Print Complete\".",
+    "priority": "medium",
+    "status": "pending",
+    "start_date": "2026-12-15",
+    "due_date": "2026-12-16",
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 2000,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": null,
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": null,
+    "original_created_at": "2026-12-15 13:57:55"
+  },
+  {
+    "id": "csv_task_26",
+    "project_id": "csv_proj_1",
+    "title": "Care - Hourly Order Recovery Manager",
+    "description": "Need check Hourly Order Recovery Manager make Dupplicate order. Need add rule to no make again orders for already placed and dispached order customers",
+    "priority": "medium",
+    "status": "pending",
+    "start_date": "2026-12-15",
+    "due_date": "2026-12-16",
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 1000,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": null,
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": null,
+    "original_created_at": "2026-12-15 13:59:44"
+  },
+  {
+    "id": "csv_task_27",
+    "project_id": "csv_proj_1",
+    "title": "Care - API Connection develop",
+    "description": "Need Develop API connection Care system for After Large Scale Connect Other companies POS system to Our Care Platoform. After Complete this Our API Connection configurations though Other companies POS system Developers can connect our platform to their databse. in this need order staus checkup and auto order placement",
+    "priority": "medium",
+    "status": "pending",
+    "start_date": "2026-12-15",
+    "due_date": null,
+    "notes": "",
+    "assigned_by": "Dragon Group Owner",
+    "agreed_amount": 2500,
+    "is_archived": false,
+    "recurrence_frequency": "none",
+    "recurrence_end_date": null,
+    "next_occurrence_date": null,
+    "parent_task_id": null,
+    "completed_at": null,
+    "original_created_at": "2026-12-15 14:10:22"
   }
 ];
 
@@ -1204,6 +1353,259 @@ export const IMPORTED_AUDIT_LOGS = [
     "metadata": {
       "original_created_at": "2026-12-15 00:30:42",
       "csv_id": 57
+    }
+  },
+  {
+    "id": "csv_audit_58",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "created",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] created: POD - Reseller Orders Staus to \"To_Pack\"",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:29:16",
+      "csv_id": 58
+    }
+  },
+  {
+    "id": "csv_audit_59",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "status_changed",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] status changed: new -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:29:20",
+      "csv_id": 59
+    }
+  },
+  {
+    "id": "csv_audit_60",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "updated",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] updated: POD - Reseller Orders Staus to \"To_Pack\"",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:39:26",
+      "csv_id": 60
+    }
+  },
+  {
+    "id": "csv_audit_61",
+    "entity_type": "task",
+    "entity_id": "csv_task_22",
+    "action": "created",
+    "summary": "[#22 Care - Add download option for All Images and PDFs] created: Care - Add download option for All Images and PDFs",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:42:22",
+      "csv_id": 61
+    }
+  },
+  {
+    "id": "csv_audit_62",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "updated",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] updated: POD - Reseller Orders Staus to \"To_Pack\"",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:42:30",
+      "csv_id": 62
+    }
+  },
+  {
+    "id": "csv_audit_63",
+    "entity_type": "task",
+    "entity_id": "csv_task_22",
+    "action": "status_changed",
+    "summary": "[#22 Care - Add download option for All Images and PDFs] status changed: new -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 12:42:34",
+      "csv_id": 63
+    }
+  },
+  {
+    "id": "csv_audit_64",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "updated",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] updated: POD - Reseller Orders Staus to \"To_Pack\"",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:04:59",
+      "csv_id": 64
+    }
+  },
+  {
+    "id": "csv_audit_65",
+    "entity_type": "task",
+    "entity_id": "csv_task_23",
+    "action": "created",
+    "summary": "[#23 POD - Reseller Non Customize Orders - Full COD] created: POD - Reseller Non Customize Orders - Full COD",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:06:19",
+      "csv_id": 65
+    }
+  },
+  {
+    "id": "csv_audit_66",
+    "entity_type": "task",
+    "entity_id": "csv_task_23",
+    "action": "status_changed",
+    "summary": "[#23 POD - Reseller Non Customize Orders - Full COD] status changed: new -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:06:23",
+      "csv_id": 66
+    }
+  },
+  {
+    "id": "csv_audit_67",
+    "entity_type": "task",
+    "entity_id": "csv_task_24",
+    "action": "created",
+    "summary": "[#24 Network File Transfer softwere & Printer share] created: Network File Transfer softwere & Printer share",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:37:13",
+      "csv_id": 67
+    }
+  },
+  {
+    "id": "csv_audit_68",
+    "entity_type": "task",
+    "entity_id": "csv_task_24",
+    "action": "updated",
+    "summary": "[#24 Network File Transfer softwere & Printer share] updated: Network File Transfer softwere & Printer share",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:38:27",
+      "csv_id": 68
+    }
+  },
+  {
+    "id": "csv_audit_69",
+    "entity_type": "task",
+    "entity_id": "csv_task_25",
+    "action": "created",
+    "summary": "[#25 POD - Printer new Settings and small barcode printer] created: POD - Printer new Settings and small barcode printer",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:57:55",
+      "csv_id": 69
+    }
+  },
+  {
+    "id": "csv_audit_70",
+    "entity_type": "task",
+    "entity_id": "csv_task_24",
+    "action": "status_changed",
+    "summary": "[#24 Network File Transfer softwere & Printer share] status changed: new -> in_progress",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:58:15",
+      "csv_id": 70
+    }
+  },
+  {
+    "id": "csv_audit_71",
+    "entity_type": "task",
+    "entity_id": "csv_task_26",
+    "action": "created",
+    "summary": "[#26 Care - Hourly Order Recovery Manager] created: Care - Hourly Order Recovery Manager",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:59:44",
+      "csv_id": 71
+    }
+  },
+  {
+    "id": "csv_audit_72",
+    "entity_type": "task",
+    "entity_id": "csv_task_25",
+    "action": "status_changed",
+    "summary": "[#25 POD - Printer new Settings and small barcode printer] status changed: new -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:59:52",
+      "csv_id": 72
+    }
+  },
+  {
+    "id": "csv_audit_73",
+    "entity_type": "task",
+    "entity_id": "csv_task_26",
+    "action": "status_changed",
+    "summary": "[#26 Care - Hourly Order Recovery Manager] status changed: new -> in_progress",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:59:53",
+      "csv_id": 73
+    }
+  },
+  {
+    "id": "csv_audit_74",
+    "entity_type": "task",
+    "entity_id": "csv_task_26",
+    "action": "status_changed",
+    "summary": "[#26 Care - Hourly Order Recovery Manager] status changed: in_progress -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 13:59:59",
+      "csv_id": 74
+    }
+  },
+  {
+    "id": "csv_audit_75",
+    "entity_type": "task",
+    "entity_id": "csv_task_27",
+    "action": "created",
+    "summary": "[#27 Care - API Connection develop] created: Care - API Connection develop",
+    "metadata": {
+      "original_created_at": "2026-12-15 14:10:23",
+      "csv_id": 75
+    }
+  },
+  {
+    "id": "csv_audit_76",
+    "entity_type": "task",
+    "entity_id": "csv_task_27",
+    "action": "status_changed",
+    "summary": "[#27 Care - API Connection develop] status changed: new -> pending",
+    "metadata": {
+      "original_created_at": "2026-12-15 14:10:36",
+      "csv_id": 76
+    }
+  },
+  {
+    "id": "csv_audit_77",
+    "entity_type": "task",
+    "entity_id": "csv_task_23",
+    "action": "status_changed",
+    "summary": "[#23 POD - Reseller Non Customize Orders - Full COD] status changed: pending -> completed",
+    "metadata": {
+      "original_created_at": "2026-12-15 15:03:00",
+      "csv_id": 77
+    }
+  },
+  {
+    "id": "csv_audit_78",
+    "entity_type": "task",
+    "entity_id": "csv_task_21",
+    "action": "status_changed",
+    "summary": "[#21 POD - Reseller Orders Staus to \"To_Pack\"] status changed: pending -> completed",
+    "metadata": {
+      "original_created_at": "2026-12-15 15:21:36",
+      "csv_id": 78
+    }
+  },
+  {
+    "id": "csv_audit_79",
+    "entity_type": "task",
+    "entity_id": "csv_task_22",
+    "action": "status_changed",
+    "summary": "[#22 Care - Add download option for All Images and PDFs] status changed: pending -> completed",
+    "metadata": {
+      "original_created_at": "2026-12-15 16:06:33",
+      "csv_id": 79
+    }
+  },
+  {
+    "id": "csv_audit_80",
+    "entity_type": "task",
+    "entity_id": "csv_task_19",
+    "action": "status_changed",
+    "summary": "[#19 Care - Images Dupplicating] status changed: pending -> completed",
+    "metadata": {
+      "original_created_at": "2026-12-15 16:07:04",
+      "csv_id": 80
     }
   }
 ];

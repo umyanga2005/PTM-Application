@@ -71,7 +71,41 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Dragon-DevDesk-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: dragon-devdesk-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/Dragon-DevDesk-Android.apk
+
+  publish-github-release:
+    name: Publish GitHub Release
+    needs: [build-linux-desktop, build-windows-desktop, build-android-apk]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION=$(node -p "require('./package.json').version")
+            TAG="v${VERSION}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Dragon DevDesk ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-artifacts/dragon-devdesk-linux/*
+            release-artifacts/dragon-devdesk-windows/*
+            release-artifacts/dragon-devdesk-android-apk/*.apk

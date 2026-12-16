@@ -1,10 +1,13 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } = require('electron');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const express = require('express');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { createRemoteJWKSet, jwtVerify } = require('jose');
+
+const DEFAULT_GITHUB_REPO = 'umyanga2005/PTM-Application';
 
 const DESKTOP_PORT = Number(process.env.DRAGON_DESKTOP_PORT || process.env.PORT || 9999);
 const DESKTOP_DEV_URL = process.env.DRAGON_DESKTOP_DEV_URL || '';
@@ -247,6 +250,460 @@ ipcMain.handle('desktop-google-auth', async () => {
     }
   }
   return { error: 'Google Sign-In timed out. Please try again.' };
+});
+
+function getUpdaterConfigPath() {
+  return path.join(app.getPath('userData'), 'github-updater-config.json');
+}
+
+function isValidGithubRepo(repo) {
+  return typeof repo === 'string' && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo.trim());
+}
+
+function maskToken(token) {
+  if (!token || typeof token !== 'string') return '';
+  if (token.length <= 8) return '••••••••';
+  return `${token.slice(0, 4)}••••${token.slice(-4)}`;
+}
+
+function isAllowedGithubDownloadUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'api.github.com' ||
+      host === 'github.com' ||
+      host === 'objects.githubusercontent.com' ||
+      host === 'release-assets.githubusercontent.com' ||
+      host.endsWith('.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readRawUpdaterConfig() {
+  const cfgPath = getUpdaterConfigPath();
+  const fallback = {
+    repo: DEFAULT_GITHUB_REPO,
+    includePrereleases: false,
+    tokenCipher: null,
+    tokenPlain: null,
+    tokenEncrypted: false,
+  };
+  try {
+    if (!fs.existsSync(cfgPath)) return fallback;
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    return {
+      repo: isValidGithubRepo(parsed.repo) ? parsed.repo.trim() : DEFAULT_GITHUB_REPO,
+      includePrereleases: Boolean(parsed.includePrereleases),
+      tokenCipher: typeof parsed.tokenCipher === 'string' ? parsed.tokenCipher : null,
+      tokenPlain: typeof parsed.tokenPlain === 'string' ? parsed.tokenPlain : null,
+      tokenEncrypted: Boolean(parsed.tokenEncrypted),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function decryptStoredToken(cfg) {
+  if (cfg.tokenCipher && safeStorage.isEncryptionAvailable()) {
+    try {
+      return safeStorage.decryptString(Buffer.from(cfg.tokenCipher, 'base64'));
+    } catch {
+      return '';
+    }
+  }
+  return cfg.tokenPlain || '';
+}
+
+function writeUpdaterConfig(nextRepo, includePrereleases, nextToken) {
+  const existing = readRawUpdaterConfig();
+  const repo = isValidGithubRepo(nextRepo) ? nextRepo.trim() : existing.repo;
+  const resolvedToken =
+    typeof nextToken === 'string'
+      ? nextToken.trim()
+      : decryptStoredToken(existing);
+
+  let tokenCipher = null;
+  let tokenPlain = null;
+  let tokenEncrypted = false;
+
+  if (resolvedToken) {
+    if (safeStorage.isEncryptionAvailable()) {
+      tokenCipher = safeStorage.encryptString(resolvedToken).toString('base64');
+      tokenEncrypted = true;
+    } else {
+      tokenPlain = resolvedToken;
+      tokenEncrypted = false;
+    }
+  }
+
+  const payload = {
+    repo,
+    includePrereleases: Boolean(includePrereleases),
+    tokenCipher,
+    tokenPlain,
+    tokenEncrypted,
+  };
+  const cfgPath = getUpdaterConfigPath();
+  fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  fs.writeFileSync(cfgPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+
+  return {
+    repo,
+    includePrereleases: payload.includePrereleases,
+    hasToken: Boolean(resolvedToken),
+    maskedToken: maskToken(resolvedToken),
+    storageKind: safeStorage.isEncryptionAvailable() ? 'keychain' : 'local-file',
+  };
+}
+
+function getSafeUpdateSettings() {
+  const cfg = readRawUpdaterConfig();
+  const token = decryptStoredToken(cfg);
+  return {
+    repo: cfg.repo,
+    includePrereleases: cfg.includePrereleases,
+    hasToken: Boolean(token),
+    maskedToken: maskToken(token),
+    storageKind: safeStorage.isEncryptionAvailable() ? 'keychain' : 'local-file',
+  };
+}
+
+function buildGithubHeaders(token, accept = 'application/vnd.github+json') {
+  const headers = {
+    Accept: accept,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'Dragon-DevDesk-Updater',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function pickDesktopReleaseAsset(assets) {
+  if (!Array.isArray(assets) || assets.length === 0) return null;
+  const lower = (a) => String(a.name || '').toLowerCase();
+
+  if (process.platform === 'win32') {
+    return (
+      assets.find((a) => lower(a).endsWith('.exe') && lower(a).includes('setup')) ||
+      assets.find((a) => lower(a).endsWith('.exe')) ||
+      null
+    );
+  }
+
+  if (process.platform === 'linux') {
+    if (process.env.APPIMAGE) {
+      return (
+        assets.find((a) => lower(a).endsWith('.appimage')) ||
+        assets.find((a) => lower(a).endsWith('.deb')) ||
+        null
+      );
+    }
+    return (
+      assets.find((a) => lower(a).endsWith('.deb')) ||
+      assets.find((a) => lower(a).endsWith('.appimage')) ||
+      null
+    );
+  }
+
+  return null;
+}
+
+function emitUpdateProgress(progress) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('desktop-updater-progress', progress);
+  }
+}
+
+ipcMain.on('desktop-get-app-version', (event) => {
+  event.returnValue = app.getVersion();
+});
+
+ipcMain.handle('desktop-updater-get-settings', () => {
+  return getSafeUpdateSettings();
+});
+
+ipcMain.handle('desktop-updater-save-settings', (_event, payload) => {
+  const repo = typeof payload?.repo === 'string' ? payload.repo.trim() : DEFAULT_GITHUB_REPO;
+  if (!isValidGithubRepo(repo)) {
+    throw new Error('Repository must use owner/repo format (for example: umyanga2005/PTM-Application).');
+  }
+  const includePrereleases = Boolean(payload?.includePrereleases);
+  const token = typeof payload?.token === 'string' ? payload.token : undefined;
+  return writeUpdaterConfig(repo, includePrereleases, token);
+});
+
+ipcMain.handle('desktop-updater-clear-token', () => {
+  const cfg = readRawUpdaterConfig();
+  return writeUpdaterConfig(cfg.repo, cfg.includePrereleases, '');
+});
+
+ipcMain.handle('desktop-updater-test-connection', async (_event, payload) => {
+  const cfg = readRawUpdaterConfig();
+  const repo =
+    typeof payload?.repo === 'string' && payload.repo.trim()
+      ? payload.repo.trim()
+      : cfg.repo;
+  if (!isValidGithubRepo(repo)) {
+    return { ok: false, error: 'Repository must use owner/repo format.' };
+  }
+  const token =
+    typeof payload?.token === 'string' && payload.token.trim()
+      ? payload.token.trim()
+      : decryptStoredToken(cfg);
+
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${repo}`, {
+      headers: buildGithubHeaders(token),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      return {
+        ok: false,
+        error:
+          resp.status === 404 || resp.status === 401
+            ? 'Repository not found or GitHub token lacks read access (Contents/Metadata).'
+            : `GitHub returned HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ''}`,
+      };
+    }
+    const body = await resp.json();
+    return {
+      ok: true,
+      repoFullName: String(body.full_name || repo),
+      private: Boolean(body.private),
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Network error connecting to GitHub.' };
+  }
+});
+
+ipcMain.handle('desktop-updater-check', async () => {
+  const cfg = readRawUpdaterConfig();
+  const token = decryptStoredToken(cfg);
+  const repo = cfg.repo;
+  if (!isValidGithubRepo(repo)) {
+    return { ok: false, error: 'Invalid GitHub repository setting.' };
+  }
+
+  try {
+    const endpoint = cfg.includePrereleases
+      ? `https://api.github.com/repos/${repo}/releases?per_page=10`
+      : `https://api.github.com/repos/${repo}/releases/latest`;
+    const resp = await fetch(endpoint, { headers: buildGithubHeaders(token) });
+    if (!resp.ok) {
+      if (resp.status === 404) {
+        return {
+          ok: false,
+          error: token
+            ? 'No published GitHub Releases found yet in this repository (or token lacks Contents read access).'
+            : 'Repository is private or has no Releases. Add your GitHub Personal Access Token in Settings.',
+        };
+      }
+      return { ok: false, error: `GitHub API returned HTTP ${resp.status}.` };
+    }
+
+    const rawData = await resp.json();
+    const releaseObj = Array.isArray(rawData)
+      ? rawData.find((r) => !r.draft) || null
+      : rawData;
+
+    if (!releaseObj || !releaseObj.tag_name) {
+      return { ok: false, error: 'No published GitHub Release was found.' };
+    }
+
+    const allAssets = Array.isArray(releaseObj.assets)
+      ? releaseObj.assets.map((a) => ({
+          id: Number(a.id),
+          name: String(a.name || ''),
+          size: Number(a.size || 0),
+          apiUrl: String(a.url || ''),
+          browserDownloadUrl: String(a.browser_download_url || ''),
+          contentType: String(a.content_type || 'application/octet-stream'),
+        }))
+      : [];
+
+    const matchedAsset = pickDesktopReleaseAsset(allAssets);
+    const tagName = String(releaseObj.tag_name);
+    return {
+      ok: true,
+      release: {
+        tagName,
+        version: tagName.replace(/^v/i, ''),
+        name: String(releaseObj.name || tagName),
+        body: String(releaseObj.body || ''),
+        publishedAt: String(releaseObj.published_at || releaseObj.created_at || ''),
+        htmlUrl: String(releaseObj.html_url || ''),
+        prerelease: Boolean(releaseObj.prerelease),
+        matchedAsset,
+        allAssets,
+      },
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to check GitHub Releases.' };
+  }
+});
+
+ipcMain.handle('desktop-updater-download-install', async (_event, asset) => {
+  const cfg = readRawUpdaterConfig();
+  const token = decryptStoredToken(cfg);
+
+  const safeName = path.basename(String(asset?.name || ''));
+  if (!safeName || !/\.(exe|appimage|deb)$/i.test(safeName)) {
+    return { ok: false, error: 'Unsupported installer asset type.' };
+  }
+
+  const assetApiUrl = String(asset?.apiUrl || '');
+  if (!isAllowedGithubDownloadUrl(assetApiUrl)) {
+    return { ok: false, error: 'Invalid GitHub asset download URL.' };
+  }
+
+  const updateDir = path.resolve(app.getPath('temp'), 'dragon-devdesk-updates');
+  fs.mkdirSync(updateDir, { recursive: true });
+  const destPath = path.resolve(updateDir, safeName);
+  if (!destPath.startsWith(updateDir + path.sep)) {
+    return { ok: false, error: 'Invalid download destination path.' };
+  }
+
+  try {
+    emitUpdateProgress({
+      stage: 'downloading',
+      percent: 0,
+      bytesDownloaded: 0,
+      totalBytes: Number(asset?.size || 0),
+      message: `Connecting to GitHub for ${safeName}...`,
+    });
+
+    // Two-step fetch: authenticate only against api.github.com, then follow signed redirect without Authorization
+    const initialResp = await fetch(assetApiUrl, {
+      headers: buildGithubHeaders(token, 'application/octet-stream'),
+      redirect: 'manual',
+    });
+
+    let streamResp = initialResp;
+    if ([301, 302, 303, 307, 308].includes(initialResp.status)) {
+      const redirectLocation = initialResp.headers.get('location');
+      if (!redirectLocation || !isAllowedGithubDownloadUrl(redirectLocation)) {
+        throw new Error('GitHub returned an unexpected download redirect host.');
+      }
+      streamResp = await fetch(redirectLocation);
+    }
+
+    if (!streamResp.ok || !streamResp.body) {
+      throw new Error(`Failed to download update package (HTTP ${streamResp.status}).`);
+    }
+
+    const totalBytes = Number(streamResp.headers.get('content-length') || asset?.size || 0);
+    let bytesDownloaded = 0;
+
+    const partPath = `${destPath}.part`;
+    const fileStream = fs.createWriteStream(partPath, { mode: 0o755 });
+    const reader = streamResp.body.getReader();
+
+    await new Promise((resolve, reject) => {
+      fileStream.on('error', reject);
+      (async () => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytesDownloaded += value.byteLength;
+            if (!fileStream.write(value)) {
+              await new Promise((res) => fileStream.once('drain', res));
+            }
+            const percent =
+              totalBytes > 0 ? Math.min(99, Math.round((bytesDownloaded / totalBytes) * 100)) : 50;
+            emitUpdateProgress({
+              stage: 'downloading',
+              percent,
+              bytesDownloaded,
+              totalBytes,
+              message: `Downloading ${safeName} (${percent}%)...`,
+            });
+          }
+          fileStream.end(resolve);
+        } catch (readErr) {
+          fileStream.destroy();
+          reject(readErr);
+        }
+      })();
+    });
+
+    fs.renameSync(partPath, destPath);
+    if (process.platform === 'linux' && safeName.toLowerCase().endsWith('.appimage')) {
+      fs.chmodSync(destPath, 0o755);
+    }
+
+    emitUpdateProgress({
+      stage: 'installing',
+      percent: 100,
+      bytesDownloaded,
+      totalBytes: totalBytes || bytesDownloaded,
+      message: `Launching update installer (${safeName})...`,
+      downloadedPath: destPath,
+    });
+
+    if (process.platform === 'win32') {
+      const child = spawn(destPath, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      setTimeout(() => app.quit(), 600);
+      return { ok: true, message: 'Windows installer launched. Closing Dragon DevDesk to apply the update.' };
+    }
+
+    if (process.platform === 'linux') {
+      const runningAppImage = process.env.APPIMAGE;
+      if (runningAppImage && safeName.toLowerCase().endsWith('.appimage')) {
+        try {
+          const backupPath = `${runningAppImage}.bak`;
+          if (fs.existsSync(backupPath)) fs.unlinkSync(backupPath);
+          fs.copyFileSync(runningAppImage, backupPath);
+          fs.copyFileSync(destPath, runningAppImage);
+          fs.chmodSync(runningAppImage, 0o755);
+          app.relaunch({ execPath: runningAppImage });
+          setTimeout(() => app.exit(0), 500);
+          return { ok: true, message: 'AppImage updated. Relaunching Dragon DevDesk...' };
+        } catch {
+          const child = spawn(destPath, [], { detached: true, stdio: 'ignore' });
+          child.unref();
+          setTimeout(() => app.quit(), 600);
+          return { ok: true, message: `Launched downloaded AppImage from ${destPath}.` };
+        }
+      }
+
+      if (safeName.toLowerCase().endsWith('.appimage')) {
+        const child = spawn(destPath, [], { detached: true, stdio: 'ignore' });
+        child.unref();
+        setTimeout(() => app.quit(), 600);
+        return { ok: true, message: `Updated AppImage launched from ${destPath}.` };
+      }
+
+      const openErr = await shell.openPath(destPath);
+      if (openErr) {
+        shell.showItemInFolder(destPath);
+      }
+      return {
+        ok: true,
+        message: `Downloaded ${safeName}. Complete package installation in your Linux software installer.`,
+      };
+    }
+
+    shell.showItemInFolder(destPath);
+    return { ok: true, message: `Downloaded update to ${destPath}.` };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to download update package.';
+    emitUpdateProgress({
+      stage: 'error',
+      percent: 0,
+      bytesDownloaded: 0,
+      totalBytes: 0,
+      message,
+    });
+    return { ok: false, error: message };
+  }
 });
 
 const gotLock = app.requestSingleInstanceLock();

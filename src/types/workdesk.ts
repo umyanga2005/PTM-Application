@@ -13,7 +13,48 @@ export type NavSection =
   | 'invoices'
   | 'finance'
   | 'audit'
+  | 'settings'
   | 'help';
+
+export type FirestoreSyncStatus = 'live' | 'syncing' | 'offline' | 'error';
+
+export interface GitHubUpdateSettingsState {
+  repo: string;
+  includePrereleases: boolean;
+  hasToken: boolean;
+  maskedToken: string;
+  storageKind: 'keychain' | 'local-file' | 'local-storage';
+}
+
+export interface ReleaseAssetInfo {
+  id: number;
+  name: string;
+  size: number;
+  apiUrl: string;
+  browserDownloadUrl: string;
+  contentType: string;
+}
+
+export interface AppReleaseInfo {
+  tagName: string;
+  version: string;
+  name: string;
+  body: string;
+  publishedAt: string;
+  htmlUrl: string;
+  prerelease: boolean;
+  matchedAsset: ReleaseAssetInfo | null;
+  allAssets: ReleaseAssetInfo[];
+}
+
+export interface UpdateInstallProgress {
+  stage: 'idle' | 'checking' | 'downloading' | 'ready' | 'installing' | 'error';
+  percent: number;
+  bytesDownloaded: number;
+  totalBytes: number;
+  message: string;
+  downloadedPath?: string;
+}
 
 export interface Project {
   id: string;

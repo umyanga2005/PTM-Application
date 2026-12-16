@@ -87,7 +87,7 @@ define(['./workbox-7d3ee283'], (function (workbox) { 'use strict';
     "revision": "847e044ba67e29d3a5131152f29acacb"
   }, {
     "url": "index.html",
-    "revision": "d939e36533ee36ab2c31fe58430bae0e"
+    "revision": "80e2da77051980d05e606648caf168b4"
   }, {
     "url": "icon.svg",
     "revision": "b02b90cdcb28a3d58fd76c338128a0c8"
@@ -98,22 +98,22 @@ define(['./workbox-7d3ee283'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/web-BFmjLHhx.js",
+    "url": "assets/web-TMv0mVOG.js",
     "revision": null
   }, {
     "url": "assets/purify.es-BE41VYJF.js",
     "revision": null
   }, {
-    "url": "assets/index.es-DEnTTctD.js",
+    "url": "assets/index.es-CQVy3Rrd.js",
     "revision": null
   }, {
-    "url": "assets/index-CCcmOSKy.js",
+    "url": "assets/index-DbqyQd5d.css",
     "revision": null
   }, {
-    "url": "assets/index-BzXZziwB.css",
+    "url": "assets/index-CiP30hHv.js",
     "revision": null
   }, {
-    "url": "assets/html2canvas-CJsTG_Kl.js",
+    "url": "assets/html2canvas-BBnUEbfp.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png",

@@ -12,6 +12,8 @@ import {
   Menu,
   Monitor,
   Moon,
+  RefreshCw,
+  Settings,
   Sun,
   Wallet,
   X,
@@ -27,6 +29,7 @@ import { HelpDocsView } from './components/HelpDocsView';
 import { InvoicesView } from './components/InvoicesView';
 import { ProjectsView } from './components/ProjectsView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { SettingsView } from './components/SettingsView';
 import { TasksView } from './components/TasksView';
 import { useOnlineStatus } from './hooks/usePWA';
 import { useWorkDeskStore } from './hooks/useWorkDeskStore';
@@ -49,6 +52,7 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ cl
     { id: 'invoices', label: 'Invoices', icon: FileText },
     { id: 'finance', label: 'Finance', icon: Wallet },
     { id: 'audit', label: 'Audit Log', icon: History },
+    { id: 'settings', label: 'Settings', icon: Settings },
     { id: 'help', label: 'Help & Docs', icon: BookOpen },
   ];
 
@@ -218,13 +222,33 @@ function WorkDeskShell() {
               {user.email}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {!isOnline
+              {!isOnline || store.syncStatus === 'offline'
                 ? 'Offline Cache'
-                : getRuntimePlatform() === 'electron'
-                  ? 'Desktop · localhost:9999'
-                  : getRuntimePlatform() === 'android'
-                    ? 'Android App · Firebase'
-                    : 'Synced via Firebase'}
+                : store.syncStatus === 'syncing' || store.refreshing
+                  ? 'Syncing Firestore...'
+                  : store.syncStatus === 'error'
+                    ? 'Sync Error'
+                    : (
+                      <>
+                        <span>
+                          {getRuntimePlatform() === 'electron'
+                            ? 'Desktop :9999'
+                            : getRuntimePlatform() === 'android'
+                              ? 'Android · Live'
+                              : 'Live Sync'}
+                        </span>
+                        {store.lastSyncedAt && (
+                          <span className="font-mono tabular-nums">
+                            {' '}
+                            ·{' '}
+                            {new Date(store.lastSyncedAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        )}
+                      </>
+                    )}
             </p>
           </div>
           <button
@@ -254,6 +278,17 @@ function WorkDeskShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={store.refreshing}
+              onClick={() => void store.refreshDatabase()}
+              title="Refresh data from Firebase Firestore"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-4 w-4 ${store.refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{store.refreshing ? 'Syncing' : 'Refresh'}</span>
+            </button>
+
             <button
               type="button"
               onClick={cycleTheme}
@@ -391,6 +426,16 @@ function WorkDeskShell() {
 
           {section === 'audit' && <AuditLogView entries={store.data.auditLog} />}
 
+          {section === 'settings' && (
+            <SettingsView
+              syncStatus={store.syncStatus}
+              refreshing={store.refreshing}
+              lastSyncedAt={store.lastSyncedAt}
+              onRefreshDatabase={store.refreshDatabase}
+              userEmail={user.email}
+            />
+          )}
+
           {section === 'help' && <HelpDocsView />}
         </main>
       </div>
@@ -434,6 +479,7 @@ function WorkDeskShell() {
             section === 'projects' ||
             section === 'invoices' ||
             section === 'audit' ||
+            section === 'settings' ||
             section === 'help'
               ? 'text-amber-600 dark:text-amber-400'
               : 'text-slate-500 dark:text-slate-400'
@@ -473,6 +519,7 @@ function WorkDeskShell() {
                   ['projects', 'Projects', FolderKanban],
                   ['invoices', 'Invoices', FileText],
                   ['audit', 'Audit Log', History],
+                  ['settings', 'Settings', Settings],
                   ['help', 'Help & Docs', BookOpen],
                 ] as const
               ).map(([id, label, Icon]) => (

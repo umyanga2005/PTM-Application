@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
+  getDocFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -28,6 +30,7 @@ import type {
   AdvanceAllocation,
   AuditLogEntry,
   Expense,
+  FirestoreSyncStatus,
   Invoice,
   InvoiceItem,
   Payment,
@@ -101,6 +104,196 @@ function makeId(): string {
   return crypto.randomUUID();
 }
 
+function createCollectionSpecs(uid: string) {
+  return [
+    {
+      colName: 'projects',
+      assignKey: 'projects' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Project => ({
+        id,
+        user_id: String(r.user_id || uid),
+        name: String(r.name || ''),
+        client_name: String(r.client_name || ''),
+        description: String(r.description || ''),
+        color: String(r.color || '#D97706'),
+        status: (r.status as Project['status']) || 'active',
+        created_at: toISO(r.created_at),
+        updated_at: toISO(r.updated_at),
+      }),
+      sortFn: (a: Project, b: Project) => b.created_at.localeCompare(a.created_at),
+    },
+    {
+      colName: 'tasks',
+      assignKey: 'tasks' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Task => ({
+        id,
+        user_id: String(r.user_id || uid),
+        project_id: r.project_id ? String(r.project_id) : null,
+        title: String(r.title || ''),
+        description: String(r.description || ''),
+        priority: (r.priority as Task['priority']) || 'medium',
+        status: (r.status as Task['status']) || 'pending',
+        start_date: r.start_date ? String(r.start_date) : null,
+        due_date: r.due_date ? String(r.due_date) : null,
+        notes: String(r.notes || ''),
+        assigned_by: String(r.assigned_by || ''),
+        agreed_amount: Number(r.agreed_amount || 0),
+        is_archived: Boolean(r.is_archived),
+        recurrence_frequency: (r.recurrence_frequency as Task['recurrence_frequency']) || 'none',
+        recurrence_end_date: r.recurrence_end_date ? String(r.recurrence_end_date) : null,
+        next_occurrence_date: r.next_occurrence_date ? String(r.next_occurrence_date) : null,
+        parent_task_id: r.parent_task_id ? String(r.parent_task_id) : null,
+        completed_at: r.completed_at ? String(r.completed_at) : null,
+        created_at: toISO(r.created_at),
+        updated_at: toISO(r.updated_at),
+      }),
+      sortFn: (a: Task, b: Task) => {
+        const cmp = (b.start_date || b.created_at).localeCompare(a.start_date || a.created_at);
+        if (cmp !== 0) return cmp;
+        const aCsv = a.id.startsWith('csv_task_') ? Number(a.id.replace('csv_task_', '')) : 0;
+        const bCsv = b.id.startsWith('csv_task_') ? Number(b.id.replace('csv_task_', '')) : 0;
+        if (aCsv && bCsv) return bCsv - aCsv;
+        return b.created_at.localeCompare(a.created_at);
+      },
+    },
+    {
+      colName: 'taskActivity',
+      assignKey: 'taskActivity' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): TaskActivity => ({
+        id,
+        user_id: String(r.user_id || uid),
+        task_id: String(r.task_id || ''),
+        action: String(r.action || ''),
+        details: String(r.details || ''),
+        created_at: toISO(r.created_at),
+      }),
+      sortFn: (a: TaskActivity, b: TaskActivity) => b.created_at.localeCompare(a.created_at),
+    },
+    {
+      colName: 'invoices',
+      assignKey: 'invoices' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Invoice => ({
+        id,
+        user_id: String(r.user_id || uid),
+        invoice_number: String(r.invoice_number || ''),
+        project_id: r.project_id ? String(r.project_id) : null,
+        client_name: String(r.client_name || ''),
+        client_email: String(r.client_email || ''),
+        issue_date: String(r.issue_date || ''),
+        due_date: String(r.due_date || ''),
+        status: (r.status as Invoice['status']) || 'draft',
+        discount_amount: Number(r.discount_amount || 0),
+        tax_amount: Number(r.tax_amount || 0),
+        subtotal: Number(r.subtotal || 0),
+        total_amount: Number(r.total_amount || 0),
+        notes: String(r.notes || ''),
+        created_at: toISO(r.created_at),
+        updated_at: toISO(r.updated_at),
+      }),
+      sortFn: (a: Invoice, b: Invoice) => b.created_at.localeCompare(a.created_at),
+    },
+    {
+      colName: 'invoiceItems',
+      assignKey: 'invoiceItems' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): InvoiceItem => ({
+        id,
+        user_id: String(r.user_id || uid),
+        invoice_id: String(r.invoice_id || ''),
+        task_id: r.task_id ? String(r.task_id) : null,
+        description: String(r.description || ''),
+        quantity: Number(r.quantity || 1),
+        unit_price: Number(r.unit_price || 0),
+        line_total: Number(r.line_total || 0),
+        sort_order: Number(r.sort_order || 0),
+      }),
+      sortFn: (a: InvoiceItem, b: InvoiceItem) => a.sort_order - b.sort_order,
+    },
+    {
+      colName: 'payments',
+      assignKey: 'payments' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Payment => ({
+        id,
+        user_id: String(r.user_id || uid),
+        invoice_id: String(r.invoice_id || ''),
+        amount: Number(r.amount || 0),
+        payment_date: String(r.payment_date || ''),
+        method: String(r.method || 'Bank Transfer'),
+        reference: String(r.reference || ''),
+        notes: String(r.notes || ''),
+        created_at: toISO(r.created_at),
+      }),
+      sortFn: (a: Payment, b: Payment) => b.payment_date.localeCompare(a.payment_date),
+    },
+    {
+      colName: 'advances',
+      assignKey: 'advances' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Advance => ({
+        id,
+        user_id: String(r.user_id || uid),
+        client_name: String(r.client_name || ''),
+        project_id: r.project_id ? String(r.project_id) : null,
+        total_amount: Number(r.total_amount || 0),
+        received_date: String(r.received_date || ''),
+        reference: String(r.reference || ''),
+        notes: String(r.notes || ''),
+        created_at: toISO(r.created_at),
+      }),
+      sortFn: (a: Advance, b: Advance) => b.received_date.localeCompare(a.received_date),
+    },
+    {
+      colName: 'advanceAllocations',
+      assignKey: 'advanceAllocations' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): AdvanceAllocation => ({
+        id,
+        user_id: String(r.user_id || uid),
+        advance_id: String(r.advance_id || ''),
+        invoice_id: String(r.invoice_id || ''),
+        amount: Number(r.amount || 0),
+        allocated_at: toISO(r.allocated_at),
+      }),
+      sortFn: (a: AdvanceAllocation, b: AdvanceAllocation) =>
+        b.allocated_at.localeCompare(a.allocated_at),
+    },
+    {
+      colName: 'expenses',
+      assignKey: 'expenses' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): Expense => ({
+        id,
+        user_id: String(r.user_id || uid),
+        description: String(r.description || ''),
+        category: String(r.category || 'Operations'),
+        amount: Number(r.amount || 0),
+        expense_date: String(r.expense_date || ''),
+        project_id: r.project_id ? String(r.project_id) : null,
+        notes: String(r.notes || ''),
+        created_at: toISO(r.created_at),
+      }),
+      sortFn: (a: Expense, b: Expense) => b.expense_date.localeCompare(a.expense_date),
+    },
+    {
+      colName: 'auditLog',
+      assignKey: 'auditLog' as const,
+      mapDoc: (r: Record<string, unknown>, id: string): AuditLogEntry => ({
+        id,
+        user_id: String(r.user_id || uid),
+        entity_type: String(r.entity_type || ''),
+        entity_id: String(r.entity_id || ''),
+        action: String(r.action || ''),
+        summary: String(r.summary || ''),
+        metadata: (r.metadata as Record<string, unknown>) || {},
+        created_at: toISO(r.created_at),
+      }),
+      sortFn: (a: AuditLogEntry, b: AuditLogEntry) => {
+        const aTime = String(a.metadata?.original_created_at || a.created_at);
+        const bTime = String(b.metadata?.original_created_at || b.created_at);
+        const cmp = bTime.localeCompare(aTime);
+        if (cmp !== 0) return cmp;
+        return Number(b.metadata?.csv_id || 0) - Number(a.metadata?.csv_id || 0);
+      },
+    },
+  ] as const;
+}
+
 export function useWorkDeskStore(params: {
   user: User | null;
   authReady: boolean;
@@ -109,8 +302,13 @@ export function useWorkDeskStore(params: {
   const { user, authReady, isOnline } = params;
   const [data, setData] = useState<WorkDeskData>(EMPTY_DATA);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [listenerGeneration, setListenerGeneration] = useState(0);
+  const [snapshotsReady, setSnapshotsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const csvSyncInFlightRef = useRef(false);
 
   const notify = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -152,241 +350,124 @@ export function useWorkDeskStore(params: {
 
   // Real-time Firestore listeners scoped strictly to the authorized user
   useEffect(() => {
-    if (!authReady || !uid) return;
+    if (!authReady || !uid) {
+      setSnapshotsReady(false);
+      return;
+    }
 
     setLoading(true);
+    setSnapshotsReady(false);
     setError(null);
 
     const readySet = new Set<string>();
     const markReady = (name: string) => {
       readySet.add(name);
-      if (readySet.size >= 10) setLoading(false);
+      if (readySet.size >= 10) {
+        setLoading(false);
+        setSnapshotsReady(true);
+        setLastSyncedAt(new Date().toISOString());
+      }
     };
 
     const unsubs: (() => void)[] = [];
+    const specs = createCollectionSpecs(uid);
 
-    const subscribeCol = <T,>(
-      colName: string,
-      mapDoc: (raw: Record<string, unknown>, id: string) => T,
-      sortFn: (a: T, b: T) => number,
-      assignKey: keyof WorkDeskData
-    ) => {
-      const q = query(collection(db, colName), where('user_id', '==', uid), limit(250));
+    for (const spec of specs) {
+      const q = query(collection(db, spec.colName), where('user_id', '==', uid), limit(500));
       const unsub = onSnapshot(
         q,
         (snap) => {
-          const rows = snap.docs.map((d) => mapDoc(d.data() as Record<string, unknown>, d.id));
-          rows.sort(sortFn);
-          setData((prev) => ({ ...prev, [assignKey]: rows }));
-          markReady(colName);
+          const rows = snap.docs.map((d) =>
+            (spec.mapDoc as (r: Record<string, unknown>, id: string) => unknown)(
+              d.data() as Record<string, unknown>,
+              d.id
+            )
+          );
+          rows.sort(spec.sortFn as (a: unknown, b: unknown) => number);
+          setData((prev) => ({ ...prev, [spec.assignKey]: rows }));
+          markReady(spec.colName);
+          if (readySet.size >= 10) {
+            setLastSyncedAt(new Date().toISOString());
+          }
         },
         (err) => {
           setLoading(false);
           setError(err.message);
-          handleFirestoreError(err, OperationType.LIST, colName);
+          handleFirestoreError(err, OperationType.LIST, spec.colName);
         }
       );
       unsubs.push(unsub);
-    };
-
-    subscribeCol<Project>(
-      'projects',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        name: String(r.name || ''),
-        client_name: String(r.client_name || ''),
-        description: String(r.description || ''),
-        color: String(r.color || '#D97706'),
-        status: (r.status as Project['status']) || 'active',
-        created_at: toISO(r.created_at),
-        updated_at: toISO(r.updated_at),
-      }),
-      (a, b) => b.created_at.localeCompare(a.created_at),
-      'projects'
-    );
-
-    subscribeCol<Task>(
-      'tasks',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        project_id: r.project_id ? String(r.project_id) : null,
-        title: String(r.title || ''),
-        description: String(r.description || ''),
-        priority: (r.priority as Task['priority']) || 'medium',
-        status: (r.status as Task['status']) || 'pending',
-        start_date: r.start_date ? String(r.start_date) : null,
-        due_date: r.due_date ? String(r.due_date) : null,
-        notes: String(r.notes || ''),
-        assigned_by: String(r.assigned_by || ''),
-        agreed_amount: Number(r.agreed_amount || 0),
-        is_archived: Boolean(r.is_archived),
-        recurrence_frequency: (r.recurrence_frequency as Task['recurrence_frequency']) || 'none',
-        recurrence_end_date: r.recurrence_end_date ? String(r.recurrence_end_date) : null,
-        next_occurrence_date: r.next_occurrence_date ? String(r.next_occurrence_date) : null,
-        parent_task_id: r.parent_task_id ? String(r.parent_task_id) : null,
-        completed_at: r.completed_at ? String(r.completed_at) : null,
-        created_at: toISO(r.created_at),
-        updated_at: toISO(r.updated_at),
-      }),
-      (a, b) => {
-        const cmp = (b.start_date || b.created_at).localeCompare(a.start_date || a.created_at);
-        if (cmp !== 0) return cmp;
-        const aCsv = a.id.startsWith('csv_task_') ? Number(a.id.replace('csv_task_', '')) : 0;
-        const bCsv = b.id.startsWith('csv_task_') ? Number(b.id.replace('csv_task_', '')) : 0;
-        if (aCsv && bCsv) return bCsv - aCsv;
-        return b.created_at.localeCompare(a.created_at);
-      },
-      'tasks'
-    );
-
-    subscribeCol<TaskActivity>(
-      'taskActivity',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        task_id: String(r.task_id || ''),
-        action: String(r.action || ''),
-        details: String(r.details || ''),
-        created_at: toISO(r.created_at),
-      }),
-      (a, b) => b.created_at.localeCompare(a.created_at),
-      'taskActivity'
-    );
-
-    subscribeCol<Invoice>(
-      'invoices',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        invoice_number: String(r.invoice_number || ''),
-        project_id: r.project_id ? String(r.project_id) : null,
-        client_name: String(r.client_name || ''),
-        client_email: String(r.client_email || ''),
-        issue_date: String(r.issue_date || ''),
-        due_date: String(r.due_date || ''),
-        status: (r.status as Invoice['status']) || 'draft',
-        discount_amount: Number(r.discount_amount || 0),
-        tax_amount: Number(r.tax_amount || 0),
-        subtotal: Number(r.subtotal || 0),
-        total_amount: Number(r.total_amount || 0),
-        notes: String(r.notes || ''),
-        created_at: toISO(r.created_at),
-        updated_at: toISO(r.updated_at),
-      }),
-      (a, b) => b.created_at.localeCompare(a.created_at),
-      'invoices'
-    );
-
-    subscribeCol<InvoiceItem>(
-      'invoiceItems',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        invoice_id: String(r.invoice_id || ''),
-        task_id: r.task_id ? String(r.task_id) : null,
-        description: String(r.description || ''),
-        quantity: Number(r.quantity || 1),
-        unit_price: Number(r.unit_price || 0),
-        line_total: Number(r.line_total || 0),
-        sort_order: Number(r.sort_order || 0),
-      }),
-      (a, b) => a.sort_order - b.sort_order,
-      'invoiceItems'
-    );
-
-    subscribeCol<Payment>(
-      'payments',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        invoice_id: String(r.invoice_id || ''),
-        amount: Number(r.amount || 0),
-        payment_date: String(r.payment_date || ''),
-        method: String(r.method || 'Bank Transfer'),
-        reference: String(r.reference || ''),
-        notes: String(r.notes || ''),
-        created_at: toISO(r.created_at),
-      }),
-      (a, b) => b.payment_date.localeCompare(a.payment_date),
-      'payments'
-    );
-
-    subscribeCol<Advance>(
-      'advances',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        client_name: String(r.client_name || ''),
-        project_id: r.project_id ? String(r.project_id) : null,
-        total_amount: Number(r.total_amount || 0),
-        received_date: String(r.received_date || ''),
-        reference: String(r.reference || ''),
-        notes: String(r.notes || ''),
-        created_at: toISO(r.created_at),
-      }),
-      (a, b) => b.received_date.localeCompare(a.received_date),
-      'advances'
-    );
-
-    subscribeCol<AdvanceAllocation>(
-      'advanceAllocations',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        advance_id: String(r.advance_id || ''),
-        invoice_id: String(r.invoice_id || ''),
-        amount: Number(r.amount || 0),
-        allocated_at: toISO(r.allocated_at),
-      }),
-      (a, b) => b.allocated_at.localeCompare(a.allocated_at),
-      'advanceAllocations'
-    );
-
-    subscribeCol<Expense>(
-      'expenses',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        description: String(r.description || ''),
-        category: String(r.category || 'Operations'),
-        amount: Number(r.amount || 0),
-        expense_date: String(r.expense_date || ''),
-        project_id: r.project_id ? String(r.project_id) : null,
-        notes: String(r.notes || ''),
-        created_at: toISO(r.created_at),
-      }),
-      (a, b) => b.expense_date.localeCompare(a.expense_date),
-      'expenses'
-    );
-
-    subscribeCol<AuditLogEntry>(
-      'auditLog',
-      (r, id) => ({
-        id,
-        user_id: String(r.user_id || uid),
-        entity_type: String(r.entity_type || ''),
-        entity_id: String(r.entity_id || ''),
-        action: String(r.action || ''),
-        summary: String(r.summary || ''),
-        metadata: (r.metadata as Record<string, unknown>) || {},
-        created_at: toISO(r.created_at),
-      }),
-      (a, b) => {
-        const aTime = String(a.metadata?.original_created_at || a.created_at);
-        const bTime = String(b.metadata?.original_created_at || b.created_at);
-        const cmp = bTime.localeCompare(aTime);
-        if (cmp !== 0) return cmp;
-        return Number(b.metadata?.csv_id || 0) - Number(a.metadata?.csv_id || 0);
-      },
-      'auditLog'
-    );
+    }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, listenerGeneration]);
+
+  const refreshDatabase = useCallback(async () => {
+    if (!authReady || !uid || refreshing) return;
+    if (!isOnline) {
+      notify('error', 'Device is offline. Showing cached data until connection returns.');
+      return;
+    }
+
+    setRefreshing(true);
+    setError(null);
+
+    try {
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (connErr) {
+        if (connErr instanceof Error && connErr.message.includes('the client is offline')) {
+          throw new Error('Firebase Firestore is unreachable right now. Please check your network.');
+        }
+        if (connErr instanceof Error && connErr.message.toLowerCase().includes('permission')) {
+          handleFirestoreError(connErr, OperationType.GET, 'test/connection');
+        }
+      }
+
+      const specs = createCollectionSpecs(uid);
+      const nextData: WorkDeskData = { ...EMPTY_DATA };
+
+      await Promise.all(
+        specs.map(async (spec) => {
+          const q = query(collection(db, spec.colName), where('user_id', '==', uid), limit(500));
+          try {
+            const snap = await getDocsFromServer(q);
+            const rows = snap.docs.map((d) =>
+              (spec.mapDoc as (r: Record<string, unknown>, id: string) => unknown)(
+                d.data() as Record<string, unknown>,
+                d.id
+              )
+            );
+            rows.sort(spec.sortFn as (a: unknown, b: unknown) => number);
+            (nextData as unknown as Record<string, unknown>)[spec.assignKey] = rows;
+          } catch (colErr) {
+            handleFirestoreError(colErr, OperationType.LIST, spec.colName);
+          }
+        })
+      );
+
+      setData(nextData);
+      setLastSyncedAt(new Date().toISOString());
+      setListenerGeneration((g) => g + 1);
+      notify('success', 'Refreshed live workspace from Firebase Firestore');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to refresh Firebase Firestore';
+      setError(msg);
+      notify('error', msg);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [authReady, uid, refreshing, isOnline, notify]);
+
+  const syncStatus: FirestoreSyncStatus = !isOnline
+    ? 'offline'
+    : error
+      ? 'error'
+      : loading || refreshing
+        ? 'syncing'
+        : 'live';
 
   const writeAudit = useCallback(
     async (
@@ -1379,16 +1460,13 @@ export function useWorkDeskStore(params: {
   };
 
   const importAttachedCSVData = useCallback(
-    async (silent = false) => {
-      if (!uid) return;
+    async (silent = false, syncVersionToSave?: string) => {
+      if (!uid || csvSyncInFlightRef.current) return;
+      csvSyncInFlightRef.current = true;
       try {
-        const existingProjects = new Set(data.projects.map((p) => p.id));
-        const existingTasks = new Set(data.tasks.map((t) => t.id));
-        const existingInvoices = new Set(data.invoices.map((i) => i.id));
-        const existingItems = new Set(data.invoiceItems.map((it) => it.id));
-        const existingAudit = new Set(data.auditLog.map((a) => a.id));
+        const norm = (val: string | null | undefined) => String(val || '').trim().toLowerCase();
 
-        const commitChunked = async (
+        const commitSetChunked = async (
           colName: string,
           docs: Record<string, unknown>[],
           chunkSize: number
@@ -1402,107 +1480,275 @@ export function useWorkDeskStore(params: {
           }
         };
 
-        const projDocs = IMPORTED_PROJECTS.filter((p) => !existingProjects.has(p.id)).map((p) => ({
-          id: p.id,
-          user_id: uid,
-          name: p.name,
-          client_name: p.client_name,
-          description: p.description,
-          color: p.color,
-          status: p.status,
-          created_at: serverTimestamp(),
-          updated_at: serverTimestamp(),
-        }));
-        await commitChunked('projects', projDocs, 20);
+        const commitUpdateChunked = async (
+          colName: string,
+          updates: { id: string; patch: Record<string, unknown> }[],
+          chunkSize: number
+        ) => {
+          for (let i = 0; i < updates.length; i += chunkSize) {
+            const batch = writeBatch(db);
+            for (const u of updates.slice(i, i + chunkSize)) {
+              batch.update(doc(db, colName, u.id), u.patch);
+            }
+            await batch.commit();
+          }
+        };
 
-        const taskDocs = IMPORTED_TASKS.filter((t) => !existingTasks.has(t.id)).map((t) => ({
-          id: t.id,
-          user_id: uid,
-          project_id: t.project_id,
-          title: t.title,
-          description: t.description,
-          priority: t.priority,
-          status: t.status,
-          start_date: t.start_date,
-          due_date: t.due_date,
-          notes: t.notes,
-          assigned_by: t.assigned_by,
-          agreed_amount: t.agreed_amount,
-          is_archived: t.is_archived,
-          recurrence_frequency: t.recurrence_frequency,
-          recurrence_end_date: t.recurrence_end_date,
-          next_occurrence_date: t.next_occurrence_date,
-          parent_task_id: t.parent_task_id,
-          completed_at: t.completed_at,
-          created_at: serverTimestamp(),
-          updated_at: serverTimestamp(),
-        }));
-        await commitChunked('tasks', taskDocs, 5);
+        // 1. Projects (match by ID or normalized name to avoid duplicates)
+        const existingProjById = new Map(data.projects.map((p) => [p.id, p]));
+        const existingProjByName = new Map(data.projects.map((p) => [norm(p.name), p]));
+        const resolvedProjectIdMap = new Map<string, string>();
+        const newProjDocs: Record<string, unknown>[] = [];
+        const projUpdates: { id: string; patch: Record<string, unknown> }[] = [];
 
-        const invDocs = IMPORTED_INVOICES.filter((inv) => !existingInvoices.has(inv.id)).map(
-          (inv) => ({
-            id: inv.id,
-            user_id: uid,
-            invoice_number: inv.invoice_number,
-            project_id: inv.project_id,
-            client_name: inv.client_name,
-            client_email: inv.client_email,
-            issue_date: inv.issue_date,
-            due_date: inv.due_date,
-            status: inv.status,
-            discount_amount: inv.discount_amount,
-            tax_amount: inv.tax_amount,
-            subtotal: inv.subtotal,
-            total_amount: inv.total_amount,
-            notes: inv.notes,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-          })
+        for (const p of IMPORTED_PROJECTS) {
+          const matched = existingProjById.get(p.id) || existingProjByName.get(norm(p.name));
+          if (!matched) {
+            resolvedProjectIdMap.set(p.id, p.id);
+            newProjDocs.push({
+              id: p.id,
+              user_id: uid,
+              name: p.name.slice(0, 160),
+              client_name: p.client_name.slice(0, 160),
+              description: p.description.slice(0, 2000),
+              color: p.color.slice(0, 32),
+              status: p.status,
+              created_at: serverTimestamp(),
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            resolvedProjectIdMap.set(p.id, matched.id);
+            const patch: Record<string, unknown> = {};
+            if (matched.name !== p.name) patch.name = p.name.slice(0, 160);
+            if (matched.description !== p.description) patch.description = p.description.slice(0, 2000);
+            if (matched.status !== p.status) patch.status = p.status;
+            if (Object.keys(patch).length > 0) {
+              patch.updated_at = serverTimestamp();
+              projUpdates.push({ id: matched.id, patch });
+            }
+          }
+        }
+        await commitSetChunked('projects', newProjDocs, 20);
+        await commitUpdateChunked('projects', projUpdates, 20);
+
+        // 2. Tasks (match by ID or normalized (title + resolved project_id) to avoid duplicates and update changed statuses)
+        const existingTaskById = new Map(data.tasks.map((t) => [t.id, t]));
+        const existingTaskByKey = new Map<string, Task>();
+        for (const t of data.tasks) {
+          const key = `${norm(t.title)}::${t.project_id || ''}`;
+          if (!existingTaskByKey.has(key)) {
+            existingTaskByKey.set(key, t);
+          }
+        }
+
+        const resolvedTaskIdMap = new Map<string, string>();
+        const newTaskDocs: Record<string, unknown>[] = [];
+        const taskUpdates: { id: string; patch: Record<string, unknown> }[] = [];
+        const taskArchiveUpdates: { id: string; patch: Record<string, unknown> }[] = [];
+
+        for (const t of IMPORTED_TASKS) {
+          const resolvedProjId = t.project_id
+            ? resolvedProjectIdMap.get(t.project_id) || t.project_id
+            : null;
+          const compositeKey = `${norm(t.title)}::${resolvedProjId || ''}`;
+          const matched = existingTaskById.get(t.id) || existingTaskByKey.get(compositeKey);
+
+          if (!matched) {
+            resolvedTaskIdMap.set(t.id, t.id);
+            newTaskDocs.push({
+              id: t.id,
+              user_id: uid,
+              project_id: resolvedProjId,
+              title: t.title.slice(0, 200),
+              description: t.description.slice(0, 4000),
+              priority: t.priority,
+              status: t.status,
+              start_date: t.start_date,
+              due_date: t.due_date,
+              notes: t.notes.slice(0, 2000),
+              assigned_by: t.assigned_by.slice(0, 120),
+              agreed_amount: t.agreed_amount,
+              is_archived: t.is_archived,
+              recurrence_frequency: t.recurrence_frequency,
+              recurrence_end_date: t.recurrence_end_date,
+              next_occurrence_date: t.next_occurrence_date,
+              parent_task_id: t.parent_task_id,
+              completed_at: t.completed_at,
+              created_at: serverTimestamp(),
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            resolvedTaskIdMap.set(t.id, matched.id);
+            const patch: Record<string, unknown> = {};
+            if ((matched.project_id || null) !== resolvedProjId) patch.project_id = resolvedProjId;
+            if (matched.title !== t.title) patch.title = t.title.slice(0, 200);
+            if (matched.description !== t.description) patch.description = t.description.slice(0, 4000);
+            if (matched.priority !== t.priority) patch.priority = t.priority;
+            if (matched.status !== t.status) patch.status = t.status;
+            if ((matched.start_date || null) !== (t.start_date || null)) patch.start_date = t.start_date;
+            if ((matched.due_date || null) !== (t.due_date || null)) patch.due_date = t.due_date;
+            if (matched.notes !== t.notes) patch.notes = t.notes.slice(0, 2000);
+            if (matched.assigned_by !== t.assigned_by) patch.assigned_by = t.assigned_by.slice(0, 120);
+            if (Number(matched.agreed_amount) !== Number(t.agreed_amount)) {
+              patch.agreed_amount = t.agreed_amount;
+            }
+            if ((matched.recurrence_end_date || null) !== (t.recurrence_end_date || null)) {
+              patch.recurrence_end_date = t.recurrence_end_date;
+            }
+            if ((matched.completed_at || null) !== (t.completed_at || null)) {
+              patch.completed_at = t.completed_at;
+            }
+            if (Object.keys(patch).length > 0) {
+              patch.updated_at = serverTimestamp();
+              taskUpdates.push({ id: matched.id, patch });
+            }
+            if (Boolean(matched.is_archived) !== Boolean(t.is_archived)) {
+              taskArchiveUpdates.push({
+                id: matched.id,
+                patch: { is_archived: t.is_archived, updated_at: serverTimestamp() },
+              });
+            }
+          }
+        }
+        await commitSetChunked('tasks', newTaskDocs, 5);
+        await commitUpdateChunked('tasks', taskUpdates, 5);
+        await commitUpdateChunked('tasks', taskArchiveUpdates, 5);
+
+        // 3. Invoices (match by ID or invoice_number; issued invoices are immutable except status)
+        const existingInvById = new Map(data.invoices.map((i) => [i.id, i]));
+        const existingInvByNum = new Map(
+          data.invoices.map((i) => [norm(i.invoice_number), i])
         );
-        await commitChunked('invoices', invDocs, 20);
+        const resolvedInvIdMap = new Map<string, string>();
+        const newInvDocs: Record<string, unknown>[] = [];
 
-        const itemDocs = IMPORTED_INVOICE_ITEMS.filter((it) => !existingItems.has(it.id)).map(
-          (it) => ({
+        for (const inv of IMPORTED_INVOICES) {
+          const matched =
+            existingInvById.get(inv.id) || existingInvByNum.get(norm(inv.invoice_number));
+          if (!matched) {
+            resolvedInvIdMap.set(inv.id, inv.id);
+            const resolvedProjId = inv.project_id
+              ? resolvedProjectIdMap.get(inv.project_id) || inv.project_id
+              : null;
+            newInvDocs.push({
+              id: inv.id,
+              user_id: uid,
+              invoice_number: inv.invoice_number,
+              project_id: resolvedProjId,
+              client_name: inv.client_name,
+              client_email: inv.client_email,
+              issue_date: inv.issue_date,
+              due_date: inv.due_date,
+              status: inv.status,
+              discount_amount: inv.discount_amount,
+              tax_amount: inv.tax_amount,
+              subtotal: inv.subtotal,
+              total_amount: inv.total_amount,
+              notes: inv.notes,
+              created_at: serverTimestamp(),
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            resolvedInvIdMap.set(inv.id, matched.id);
+          }
+        }
+        await commitSetChunked('invoices', newInvDocs, 20);
+
+        // 4. Invoice Items (match by ID or (invoice_id + sort_order + description))
+        const existingItemById = new Set(data.invoiceItems.map((it) => it.id));
+        const existingItemByKey = new Set(
+          data.invoiceItems.map(
+            (it) => `${it.invoice_id}::${it.sort_order}::${norm(it.description)}`
+          )
+        );
+        const newItemDocs: Record<string, unknown>[] = [];
+        for (const it of IMPORTED_INVOICE_ITEMS) {
+          const resolvedInvId = resolvedInvIdMap.get(it.invoice_id) || it.invoice_id;
+          const resolvedTaskId = it.task_id
+            ? resolvedTaskIdMap.get(it.task_id) || it.task_id
+            : null;
+          const itemKey = `${resolvedInvId}::${it.sort_order}::${norm(it.description)}`;
+          if (existingItemById.has(it.id) || existingItemByKey.has(itemKey)) continue;
+          newItemDocs.push({
             id: it.id,
             user_id: uid,
-            invoice_id: it.invoice_id,
-            task_id: it.task_id,
+            invoice_id: resolvedInvId,
+            task_id: resolvedTaskId,
             description: it.description,
             quantity: it.quantity,
             unit_price: it.unit_price,
             line_total: it.line_total,
             sort_order: it.sort_order,
-          })
+          });
+        }
+        await commitSetChunked('invoiceItems', newItemDocs, 5);
+
+        // 5. Audit Logs (immutable; match by ID or normalized (entity_type + entity_id + action + original_created_at))
+        const existingAuditById = new Set(data.auditLog.map((a) => a.id));
+        const existingAuditByKey = new Set(
+          data.auditLog.map(
+            (a) =>
+              `${a.entity_type}::${a.entity_id}::${a.action}::${String(a.metadata?.original_created_at || '')}::${norm(a.summary)}`
+          )
         );
-        await commitChunked('invoiceItems', itemDocs, 5);
+        const newAuditDocs: Record<string, unknown>[] = [];
+        for (const a of IMPORTED_AUDIT_LOGS) {
+          const resolvedEntityId =
+            a.entity_type === 'task'
+              ? resolvedTaskIdMap.get(a.entity_id) || a.entity_id
+              : a.entity_type === 'invoice'
+                ? resolvedInvIdMap.get(a.entity_id) || a.entity_id
+                : a.entity_type === 'project'
+                  ? resolvedProjectIdMap.get(a.entity_id) || a.entity_id
+                  : a.entity_id;
+          const auditKey = `${a.entity_type}::${resolvedEntityId}::${a.action}::${String(a.metadata?.original_created_at || '')}::${norm(a.summary)}`;
+          if (existingAuditById.has(a.id) || existingAuditByKey.has(auditKey)) continue;
+          newAuditDocs.push({
+            id: a.id,
+            user_id: uid,
+            entity_type: a.entity_type.slice(0, 64),
+            entity_id: resolvedEntityId.slice(0, 128),
+            action: a.action.slice(0, 64),
+            summary: a.summary.slice(0, 500),
+            metadata: a.metadata,
+            created_at: serverTimestamp(),
+          });
+        }
+        await commitSetChunked('auditLog', newAuditDocs, 50);
 
-        const auditDocs = IMPORTED_AUDIT_LOGS.filter((a) => !existingAudit.has(a.id)).map((a) => ({
-          id: a.id,
-          user_id: uid,
-          entity_type: a.entity_type,
-          entity_id: a.entity_id,
-          action: a.action,
-          summary: a.summary,
-          metadata: a.metadata,
-          created_at: serverTimestamp(),
-        }));
-        await commitChunked('auditLog', auditDocs, 50);
+        const createdTasks = newTaskDocs.length;
+        const updatedTasks = taskUpdates.length + taskArchiveUpdates.length;
+        const createdProjects = newProjDocs.length;
+        const updatedProjects = projUpdates.length;
+        const createdAudits = newAuditDocs.length;
+        const totalChanges =
+          createdProjects +
+          updatedProjects +
+          createdTasks +
+          updatedTasks +
+          newInvDocs.length +
+          newItemDocs.length +
+          createdAudits;
 
-        if (!silent) {
-          const importedTotal =
-            projDocs.length + taskDocs.length + invDocs.length + itemDocs.length + auditDocs.length;
+        if (syncVersionToSave) {
+          window.localStorage.setItem(`dd_csv_sync_ver_${uid}`, syncVersionToSave);
+        }
+
+        if (totalChanges > 0) {
           notify(
             'success',
-            importedTotal > 0
-              ? `Loaded ${taskDocs.length} tasks, ${projDocs.length} projects & invoice history into Firebase`
-              : 'All CSV records are already loaded in Firebase'
+            `Firebase synced: ${createdTasks} new tasks, ${updatedTasks} task updates, ${createdProjects} new projects & ${createdAudits} audit entries`
           );
+        } else if (!silent) {
+          notify('success', 'All CSV records and statuses are already up to date in Firebase');
         }
       } catch (err) {
         if (!silent) {
-          notify('error', err instanceof Error ? err.message : 'Failed to import CSV data');
+          notify('error', err instanceof Error ? err.message : 'Failed to sync CSV data');
         }
         handleFirestoreError(err, OperationType.WRITE, 'tasks');
+      } finally {
+        csvSyncInFlightRef.current = false;
       }
     },
     [
@@ -1516,35 +1762,15 @@ export function useWorkDeskStore(params: {
     ]
   );
 
-  // One-time automatic preload of attached CSV history when the Firebase workspace is brand new
+  // Automatic versioned CSV sync once initial Firestore snapshots finish loading
   useEffect(() => {
-    if (!authReady || !uid || loading || !isOnline) return;
-    const flagKey = `dd_csv_imported_${uid}`;
-    if (window.localStorage.getItem(flagKey)) return;
+    if (!authReady || !uid || !snapshotsReady || loading || !isOnline) return;
+    const syncVersion = '2026-12-15-v2';
+    const flagKey = `dd_csv_sync_ver_${uid}`;
+    if (window.localStorage.getItem(flagKey) === syncVersion) return;
 
-    const isEmpty =
-      data.projects.length === 0 &&
-      data.tasks.length === 0 &&
-      data.invoices.length === 0 &&
-      data.auditLog.length === 0;
-
-    if (isEmpty) {
-      window.localStorage.setItem(flagKey, '1');
-      void importAttachedCSVData(false);
-    } else {
-      window.localStorage.setItem(flagKey, '1');
-    }
-  }, [
-    authReady,
-    uid,
-    loading,
-    isOnline,
-    data.projects.length,
-    data.tasks.length,
-    data.invoices.length,
-    data.auditLog.length,
-    importAttachedCSVData,
-  ]);
+    void importAttachedCSVData(true, syncVersion);
+  }, [authReady, uid, snapshotsReady, loading, isOnline, importAttachedCSVData]);
 
   const seedSampleWorkspace = async () => {
     await importAttachedCSVData(false);
@@ -1553,11 +1779,15 @@ export function useWorkDeskStore(params: {
   return {
     data,
     loading,
+    refreshing,
+    lastSyncedAt,
+    syncStatus,
     error,
     toast,
     dismissToast: () => setToast(null),
     invoicePaidMap,
     advanceAllocatedMap,
+    refreshDatabase,
     createProject,
     updateProject,
     createTask,

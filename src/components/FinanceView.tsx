@@ -499,8 +499,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 Imported CSV History
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Ensure all 20 historical tasks, 4 Dragon Group projects, invoice DG-2026-0001, and
-                57 audit entries are synced in Firebase.
+                Upsert all 27 tasks, 5 Dragon Group projects, invoice DG-2026-0001, and 80 audit
+                entries into Firebase without duplicates (updates changed statuses automatically).
               </p>
               <button
                 type="button"

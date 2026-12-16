@@ -1,0 +1,81 @@
+﻿id,entity_type,entity_id,action,details,created_at
+1,task,1,archived,Task archived,2026-12-13 13:38:28
+2,task,2,updated,Care Platform - Brain,2026-12-13 13:38:54
+3,task,3,updated,Care Platform - Order Capture,2026-12-13 13:39:02
+4,task,4,updated,Dragoncare -  Captured Orders Update,2026-12-13 13:39:09
+5,task,5,created,POD - Mockup Generator,2026-12-13 13:41:16
+6,task,6,created,POD - Reselling,2026-12-13 13:43:39
+7,task,7,created,POD - Addone,2026-12-13 13:44:59
+8,task,7,updated,POD - Addone,2026-12-13 13:45:08
+9,task,5,status_changed,new -> pending,2026-12-13 13:45:14
+10,task,7,status_changed,new -> pending,2026-12-13 13:45:16
+11,task,6,status_changed,new -> pending,2026-12-13 13:45:17
+12,task,8,created,WEB - Recrete Product Page,2026-12-13 13:46:21
+13,task,8,updated,WEB - Recrete Product Page,2026-12-13 13:46:39
+14,task,9,created,Web - Intrigate Dialog Genie for WooCommerce,2026-12-13 13:47:38
+15,task,10,created,Web - Order Tracking Plugin Update,2026-12-13 13:48:33
+16,task,11,created,POS - Admin Panel Building,2026-12-13 13:49:41
+17,task,12,created,Dragon Care - FInalize Facebook App,2026-12-13 13:50:52
+18,task,11,status_changed,new -> pending,2026-12-13 13:51:10
+19,task,12,status_changed,new -> pending,2026-12-13 13:51:11
+20,task,10,status_changed,new -> pending,2026-12-13 13:51:12
+21,task,9,status_changed,new -> pending,2026-12-13 13:51:13
+22,task,8,status_changed,new -> pending,2026-12-13 13:51:14
+23,task,6,status_changed,pending -> completed,2026-12-13 15:55:53
+24,task,11,status_changed,pending -> in_progress,2026-12-13 15:56:34
+25,task,7,status_changed,pending -> completed,2026-12-14 05:47:34
+26,task,13,created,POS - Tacking Scanner,2026-12-14 10:49:26
+27,task,11,status_changed,in_progress -> completed,2026-12-14 10:49:39
+28,task,12,updated,Dragon Care - FInalize Facebook App,2026-12-14 10:49:59
+29,task,9,status_changed,pending -> completed,2026-12-14 10:50:50
+30,task,10,status_changed,pending -> completed,2026-12-14 10:51:01
+31,task,11,status_changed,completed -> in_progress,2026-12-14 11:03:46
+32,task,14,created,Web - Add DgCare System Bot to Web,2026-12-14 11:33:39
+33,task,13,status_changed,new -> pending,2026-12-14 11:33:49
+34,task,14,status_changed,new -> pending,2026-12-14 11:33:51
+35,task,13,status_changed,pending -> completed,2026-12-14 11:33:57
+36,task,8,status_changed,pending -> completed,2026-12-14 11:34:05
+37,task,15,created,POD - add reseller to add product images facillity,2026-12-14 12:28:27
+38,task,15,status_changed,new -> pending,2026-12-14 12:28:33
+39,task,16,created,POD - Staff Perforemence Count,2026-12-14 12:45:18
+40,task,16,status_changed,new -> pending,2026-12-14 12:45:23
+41,task,14,status_changed,pending -> completed,2026-12-14 13:01:02
+42,task,15,status_changed,pending -> completed,2026-12-14 14:02:20
+43,task,16,status_changed,pending -> completed,2026-12-14 14:02:22
+44,invoice,1,issued,DG-2026-0001,2026-12-14 14:34:38
+45,task,17,created,POD - Amount Previwer,2026-12-14 18:11:22
+46,task,18,created,POD - Order Tanfer Admin Side button.,2026-12-14 18:14:59
+47,task,18,updated,POD - Order Tanfer Admin Side button.,2026-12-14 18:17:24
+48,task,18,updated,POD - Order Tansfer Admin Side button.,2026-12-14 18:49:21
+49,task,17,status_changed,new -> completed,2026-12-14 19:08:47
+50,task,18,status_changed,new -> completed,2026-12-14 19:08:48
+51,task,12,status_changed,pending -> completed,2026-12-14 23:25:04
+52,task,19,created,Care - Images Dupplicating,2026-12-15 00:19:36
+53,task,19,status_changed,new -> pending,2026-12-15 00:19:43
+54,task,2,status_changed,completed -> pending,2026-12-15 00:19:59
+55,task,2,updated,Care Platform - Brain,2026-12-15 00:27:34
+56,task,20,created,Care - R2 Backup,2026-12-15 00:30:37
+57,task,20,status_changed,new -> pending,2026-12-15 00:30:42
+58,task,21,created,"POD - Reseller Orders Staus to ""To_Pack""",2026-12-15 12:29:16
+59,task,21,status_changed,new -> pending,2026-12-15 12:29:20
+60,task,21,updated,"POD - Reseller Orders Staus to ""To_Pack""",2026-12-15 12:39:26
+61,task,22,created,Care - Add download option for All Images and PDFs,2026-12-15 12:42:22
+62,task,21,updated,"POD - Reseller Orders Staus to ""To_Pack""",2026-12-15 12:42:30
+63,task,22,status_changed,new -> pending,2026-12-15 12:42:34
+64,task,21,updated,"POD - Reseller Orders Staus to ""To_Pack""",2026-12-15 13:04:59
+65,task,23,created,POD - Reseller Non Customize Orders - Full COD,2026-12-15 13:06:19
+66,task,23,status_changed,new -> pending,2026-12-15 13:06:23
+67,task,24,created,Network File Transfer softwere & Printer share,2026-12-15 13:37:13
+68,task,24,updated,Network File Transfer softwere & Printer share,2026-12-15 13:38:27
+69,task,25,created,POD - Printer new Settings and small barcode printer,2026-12-15 13:57:55
+70,task,24,status_changed,new -> in_progress,2026-12-15 13:58:15
+71,task,26,created,Care - Hourly Order Recovery Manager,2026-12-15 13:59:44
+72,task,25,status_changed,new -> pending,2026-12-15 13:59:52
+73,task,26,status_changed,new -> in_progress,2026-12-15 13:59:53
+74,task,26,status_changed,in_progress -> pending,2026-12-15 13:59:59
+75,task,27,created,Care - API Connection develop,2026-12-15 14:10:23
+76,task,27,status_changed,new -> pending,2026-12-15 14:10:36
+77,task,23,status_changed,pending -> completed,2026-12-15 15:03:00
+78,task,21,status_changed,pending -> completed,2026-12-15 15:21:36
+79,task,22,status_changed,pending -> completed,2026-12-15 16:06:33
+80,task,19,status_changed,pending -> completed,2026-12-15 16:07:04

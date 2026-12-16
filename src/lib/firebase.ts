@@ -11,6 +11,12 @@ import {
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import type {
+  AppReleaseInfo,
+  GitHubUpdateSettingsState,
+  ReleaseAssetInfo,
+  UpdateInstallProgress,
+} from '../types/workdesk';
 
 export const ALLOWED_GOOGLE_EMAIL = 'isurukarunarathna2050@gmail.com';
 
@@ -18,11 +24,28 @@ export interface ElectronDesktopBridge {
   isElectron: boolean;
   platform: string;
   port: number;
+  appVersion?: string;
   openGoogleAuth: () => Promise<{
     idToken?: string | null;
     accessToken?: string | null;
     error?: string;
   }>;
+  getUpdateSettings?: () => Promise<GitHubUpdateSettingsState>;
+  saveUpdateSettings?: (payload: {
+    repo: string;
+    includePrereleases: boolean;
+    token?: string;
+  }) => Promise<GitHubUpdateSettingsState>;
+  clearUpdateToken?: () => Promise<GitHubUpdateSettingsState>;
+  testGithubConnection?: (payload?: {
+    repo?: string;
+    token?: string;
+  }) => Promise<{ ok: boolean; repoFullName?: string; private?: boolean; error?: string }>;
+  checkForUpdates?: () => Promise<{ ok: boolean; release?: AppReleaseInfo; error?: string }>;
+  downloadAndInstallUpdate?: (
+    asset: ReleaseAssetInfo
+  ) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  onUpdateProgress?: (cb: (progress: UpdateInstallProgress) => void) => () => void;
 }
 
 declare global {
