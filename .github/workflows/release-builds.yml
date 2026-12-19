@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - name: Clean install dependencies for Linux runner
+        shell: bash
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
       - run: npm run desktop:build:linux
       - uses: actions/upload-artifact@v4
         with:
@@ -33,7 +35,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - name: Clean install dependencies for Windows runner
+        shell: bash
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
       - run: npm run desktop:build:win
       - uses: actions/upload-artifact@v4
         with:
@@ -49,7 +53,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - name: Clean install dependencies for macOS runner
+        shell: bash
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
       - run: npm run desktop:build:mac
       - uses: actions/upload-artifact@v4
         with:
@@ -71,7 +77,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - run: npm install
+      - name: Clean install dependencies for Android runner
+        shell: bash
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
       - name: Build web bundle and sync Capacitor Android
         run: npm run android:sync
       - name: Inject google-services.json if provided in secrets

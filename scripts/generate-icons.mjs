@@ -86,8 +86,14 @@ function renderSplash(outPath, width, height) {
   );
 }
 
-// 1. Desktop Build Icons (/build/icon.png, icon.ico, icon.icns)
+// 1. Desktop Build Icons (/build/icon.png, /build/icons/*.png, icon.ico, icon.icns)
 renderSquare(path.join(BUILD_DIR, 'icon.png'), 512, { background: 'none', scalePercent: 92 });
+
+const linuxIconsDir = path.join(BUILD_DIR, 'icons');
+fs.mkdirSync(linuxIconsDir, { recursive: true });
+for (const s of [16, 24, 32, 48, 64, 128, 256, 512]) {
+  renderSquare(path.join(linuxIconsDir, `${s}x${s}.png`), s, { background: 'none', scalePercent: 92 });
+}
 
 const icoSizes = [16, 24, 32, 48, 64, 128, 256];
 const icoInputs = icoSizes.map((s) => {

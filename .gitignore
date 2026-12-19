@@ -12,3 +12,5 @@ scripts/launch-hidden.vbs
 *.log
 .env*
 !.env.example
+package-lock.json
+

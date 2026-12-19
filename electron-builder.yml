@@ -9,6 +9,7 @@ files:
   - build/icon.png
   - build/icon.ico
   - build/icon.icns
+  - build/icons/**/*
   - firebase-applet-config.json
   - package.json
 extraMetadata:
@@ -17,8 +18,9 @@ linux:
   target:
     - AppImage
     - deb
-  icon: build/icon.png
+  icon: build/icons
   executableName: dragon-devdesk
+  syncDesktopName: true
   maintainer: Isuru Karunarathna <isurukarunarathna2050@gmail.com>
   category: Office
   synopsis: Personal task, project, calendar, and LKR finance workspace
