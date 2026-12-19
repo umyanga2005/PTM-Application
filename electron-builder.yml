@@ -8,6 +8,7 @@ files:
   - electron/**/*
   - build/icon.png
   - build/icon.ico
+  - build/icon.icns
   - firebase-applet-config.json
   - package.json
 extraMetadata:
@@ -38,3 +39,18 @@ nsis:
   shortcutName: Dragon DevDesk
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  target:
+    - target: dmg
+      arch:
+        - universal
+    - target: zip
+      arch:
+        - universal
+  artifactName: "Dragon-DevDesk-${version}-mac-${arch}.${ext}"
+dmg:
+  title: "Dragon DevDesk ${version}"
+  icon: build/icon.icns
+

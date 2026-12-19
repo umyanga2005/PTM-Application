@@ -25,6 +25,7 @@ export interface ElectronDesktopBridge {
   platform: string;
   port: number;
   appVersion?: string;
+  appCommitSha?: string;
   openGoogleAuth: () => Promise<{
     idToken?: string | null;
     accessToken?: string | null;
@@ -33,18 +34,29 @@ export interface ElectronDesktopBridge {
   getUpdateSettings?: () => Promise<GitHubUpdateSettingsState>;
   saveUpdateSettings?: (payload: {
     repo: string;
-    includePrereleases: boolean;
+    branch: string;
     token?: string;
   }) => Promise<GitHubUpdateSettingsState>;
   clearUpdateToken?: () => Promise<GitHubUpdateSettingsState>;
   testGithubConnection?: (payload?: {
     repo?: string;
+    branch?: string;
     token?: string;
-  }) => Promise<{ ok: boolean; repoFullName?: string; private?: boolean; error?: string }>;
+  }) => Promise<{
+    ok: boolean;
+    repoFullName?: string;
+    branch?: string;
+    headCommitShort?: string;
+    actionsAccessible?: boolean;
+    private?: boolean;
+    warning?: string;
+    error?: string;
+  }>;
   checkForUpdates?: () => Promise<{ ok: boolean; release?: AppReleaseInfo; error?: string }>;
-  downloadAndInstallUpdate?: (
-    asset: ReleaseAssetInfo
-  ) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  downloadAndInstallUpdate?: (payload: {
+    asset: ReleaseAssetInfo;
+    commitSha?: string;
+  }) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onUpdateProgress?: (cb: (progress: UpdateInstallProgress) => void) => () => void;
 }
 

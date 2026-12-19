@@ -1,7 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Ban,
+  BellOff,
   CheckSquare,
+  Copy,
   Download,
   Edit3,
   FileText,
@@ -14,6 +16,8 @@ import {
 } from 'lucide-react';
 import {
   addDaysISO,
+  buildOverdueReminderMessage,
+  computeDaysBetweenISO,
   exportInvoicePDF,
   formatDateShort,
   formatLKR,
@@ -49,6 +53,8 @@ interface InvoicesViewProps {
     reference: string;
     notes: string;
   }) => Promise<void>;
+  onSnoozeReminder?: (invoiceId: string, days: number) => void;
+  onNotify?: (type: 'success' | 'error', message: string) => void;
 }
 
 export const InvoicesView: React.FC<InvoicesViewProps> = ({
@@ -64,6 +70,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onIssueInvoice,
   onVoidInvoice,
   onRecordPayment,
+  onSnoozeReminder,
+  onNotify,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | InvoiceStatus>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -487,6 +495,48 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                         <Wallet className="h-3.5 w-3.5" />
                         <span>Pay</span>
                       </button>
+                    )}
+
+                    {isOverdue && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const daysOverdue = Math.max(
+                              1,
+                              computeDaysBetweenISO(inv.due_date, todayISO())
+                            );
+                            const msg = buildOverdueReminderMessage({
+                              invoice: inv,
+                              balanceDue: balance,
+                              daysOverdue,
+                              projectName: proj?.name || null,
+                            });
+                            try {
+                              await navigator.clipboard.writeText(msg);
+                              onNotify?.('success', `Copied reminder for ${inv.invoice_number}`);
+                            } catch {
+                              onNotify?.('error', 'Clipboard unavailable on this device.');
+                            }
+                          }}
+                          title="Copy overdue payment reminder message"
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900/50 dark:text-red-300 dark:hover:bg-red-950/40 min-h-[36px]"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Remind</span>
+                        </button>
+                        {onSnoozeReminder && (
+                          <button
+                            type="button"
+                            onClick={() => onSnoozeReminder(inv.id, 3)}
+                            title="Snooze dashboard reminder for 3 days"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 min-h-[36px]"
+                          >
+                            <BellOff className="h-3.5 w-3.5" />
+                            <span>3d</span>
+                          </button>
+                        )}
+                      </>
                     )}
 
                     <button

@@ -1,4 +1,4 @@
-# Dragon WorkDesk Security Specification (Phase 0 TDD)
+# Dragon DevDesk Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
 1. Only Google Sign-In accounts with verified email `isurukarunarathna2050@gmail.com` (`request.auth.token.email_verified == true && request.auth.token.email == 'isurukarunarathna2050@gmail.com' && request.auth.token.firebase.sign_in_provider == 'google.com'`) may read or write any collection.
@@ -7,7 +7,10 @@
 4. All strings enforce strict `.size()` bounds and all numeric amounts enforce finite numeric ranges.
 5. `created_at` / `allocated_at` must equal `request.time` on creation and remain immutable.
 6. Draft invoices can edit line details; issued invoices protect financial fields and terminal (`paid`, `void`) states are locked.
-7. `taskActivity`, `payments`, `advances`, `advanceAllocations`, and `auditLog` are append-only historical records (no client updates).
+7. Quotations lock edits and line-item mutations once `status == 'converted'`.
+8. `timeEntries` validate positive `duration_seconds` (`1..864000`) and non-negative `hourly_rate` (`>= 0`) and validate parent `project_id`/`task_id` ownership on creation.
+9. `encryptedBackups` are strictly client-encrypted (`algorithm == 'AES-256-GCM'`) with bounded ciphertext (`1..900000` chars) and immutable payloads (`update: false`).
+10. `taskActivity`, `payments`, `advances`, `advanceAllocations`, `encryptedBackups`, and `auditLog` are append-only (no client updates).
 
 ## 2. Adversarial Payloads ("Dirty Dozen")
 1. **Unauthenticated read/write**: `request.auth == null` -> `PERMISSION_DENIED`.
@@ -20,5 +23,5 @@
 8. **Client timestamp forgery**: `created_at != request.time` -> `PERMISSION_DENIED`.
 9. **Immutable owner mutation**: `update` changing `user_id` -> `PERMISSION_DENIED`.
 10. **Issued invoice tampering**: `update` modifying `total_amount` on an `issued` invoice -> `PERMISSION_DENIED`.
-11. **Terminal invoice tampering**: `update` modifying a `paid` or `void` invoice -> `PERMISSION_DENIED`.
-12. **Blanket list scraping**: Unscoped `list` query without `where('user_id', '==', uid)` -> `PERMISSION_DENIED`.
+11. **Converted quotation / terminal invoice tampering**: `update` modifying a `converted` quotation or `paid`/`void` invoice -> `PERMISSION_DENIED`.
+12. **Blanket list scraping or orphaned time entry / quote item**: Unscoped `list` query or creating `timeEntries` pointing to non-existent `task_id` -> `PERMISSION_DENIED`.

@@ -78,61 +78,64 @@ define(['./workbox-7d3ee283'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "pwa-maskable-512x512.png",
-    "revision": "57128b2d836985752593c197f0b9afdb"
+    "revision": "3500b1b7f94b70a70a273c0108281dad"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "3d0dc1de3b7b665f9ce6812cd8bb82ef"
+    "revision": "ed00e39b3c69b7ccd85124ea1c54bded"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "847e044ba67e29d3a5131152f29acacb"
+    "revision": "40557f26d131882d585155918de39862"
   }, {
     "url": "index.html",
-    "revision": "00cdaee2cad5bd2770923a32fb43f9ea"
+    "revision": "e320eb8df97e930146e475d991e9de4b"
   }, {
     "url": "icon.svg",
     "revision": "b02b90cdcb28a3d58fd76c338128a0c8"
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "3f17009b88db0ce13fa5418f0832687f"
+    "revision": "45f9dd5da8151c4e290d8f92e844dbcd"
   }, {
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/web-mftygcOY.js",
+    "url": "assets/web-DPQGT86e.js",
     "revision": null
   }, {
     "url": "assets/purify.es-BE41VYJF.js",
     "revision": null
   }, {
-    "url": "assets/index.es-BHn1Yu73.js",
+    "url": "assets/index.es-B2MN_NyI.js",
     "revision": null
   }, {
-    "url": "assets/index-DLxkiQ3Q.js",
+    "url": "assets/index-a2k5JI9p.js",
     "revision": null
   }, {
-    "url": "assets/index-BgYvnAl7.css",
+    "url": "assets/index-DzW9zb_c.css",
     "revision": null
   }, {
-    "url": "assets/html2canvas-DeqlPyhA.js",
+    "url": "assets/html2canvas-BaZnUNKb.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png",
     "revision": null
   }, {
     "url": "assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "3f17009b88db0ce13fa5418f0832687f"
+    "revision": "45f9dd5da8151c4e290d8f92e844dbcd"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "847e044ba67e29d3a5131152f29acacb"
+    "revision": "40557f26d131882d585155918de39862"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "3d0dc1de3b7b665f9ce6812cd8bb82ef"
+    "revision": "ed00e39b3c69b7ccd85124ea1c54bded"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "57128b2d836985752593c197f0b9afdb"
+    "revision": "3500b1b7f94b70a70a273c0108281dad"
   }, {
-    "url": "assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png",
-    "revision": "e5297538f8fb236da43ed3ba5bf6f461"
+    "url": "assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png",
+    "revision": "272a7dc5be6567b9a43fa6dfd3a39ae7"
   }, {
     "url": "manifest.webmanifest",
     "revision": "16aefb3ee6afcd0d90811c3671ff66d4"

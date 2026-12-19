@@ -2,25 +2,42 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   CalendarClock,
   CheckCircle2,
+  Clock,
+  Copy,
   FolderKanban,
   Plus,
   Receipt,
   Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import {
+  buildOverdueReminderMessage,
   formatCompactLKR,
   formatDateShort,
+  formatDurationHours,
+  formatLKR,
   isTaskDueSoon,
   isTaskOverdue,
+  todayISO,
 } from '../lib/formatters';
-import type { NavSection, Task, WorkDeskData } from '../types/workdesk';
+import type {
+  NavSection,
+  OverdueInvoiceReminder,
+  Task,
+  WorkDeskData,
+} from '../types/workdesk';
 
 interface DashboardViewProps {
   data: WorkDeskData;
   invoicePaidMap: Map<string, number>;
   advanceAllocatedMap: Map<string, number>;
+  activeOverdueInvoices: OverdueInvoiceReminder[];
+  totalOverdueCount: number;
+  onSnoozeReminder: (invoiceId: string, days: number) => void;
+  onNotify: (type: 'success' | 'error', message: string) => void;
   onNavigate: (section: NavSection) => void;
   onQuickNewTask: () => void;
   onQuickNewInvoice: () => void;
@@ -33,6 +50,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   data,
   invoicePaidMap,
   advanceAllocatedMap,
+  activeOverdueInvoices,
+  totalOverdueCount,
+  onSnoozeReminder,
+  onNotify,
   onNavigate,
   onQuickNewTask,
   onQuickNewInvoice,
@@ -93,6 +114,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [data.invoices, data.payments, data.advances, data.expenses, invoicePaidMap, advanceAllocatedMap]);
 
+  const monthTrackedSeconds = useMemo(() => {
+    const prefix = todayISO().slice(0, 7);
+    return data.timeEntries
+      .filter((e) => e.entry_date.startsWith(prefix))
+      .reduce((sum, e) => sum + Number(e.duration_seconds || 0), 0);
+  }, [data.timeEntries]);
+
   const attentionTasks = useMemo(() => {
     return activeTasks
       .filter((t) => t.status !== 'completed')
@@ -129,6 +157,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data.projects.forEach((p) => m.set(p.id, p.name));
     return m;
   }, [data.projects]);
+
+  const handleCopyReminder = async (rem: OverdueInvoiceReminder) => {
+    const msg = buildOverdueReminderMessage({
+      invoice: rem.invoice,
+      balanceDue: rem.balanceDue,
+      daysOverdue: rem.daysOverdue,
+      projectName: rem.projectName,
+    });
+    try {
+      await navigator.clipboard.writeText(msg);
+      onNotify('success', `Copied reminder for ${rem.invoice.invoice_number}`);
+    } catch {
+      onNotify('error', 'Clipboard unavailable on this device.');
+    }
+  };
+
+  const handleBrowserNotify = async (rem: OverdueInvoiceReminder) => {
+    const title = `Overdue: ${rem.invoice.invoice_number} (${rem.invoice.client_name})`;
+    const body = `${formatLKR(rem.balanceDue)} due ${rem.daysOverdue}d ago (${formatDateShort(rem.invoice.due_date)}).`;
+
+    if (typeof Notification === 'undefined') {
+      onNotify('success', `${title} — ${body}`);
+      return;
+    }
+
+    try {
+      let perm = Notification.permission;
+      if (perm === 'default') {
+        perm = await Notification.requestPermission();
+      }
+      if (perm === 'granted') {
+        new Notification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+        });
+        onNotify('success', `Desktop alert sent for ${rem.invoice.invoice_number}`);
+      } else {
+        onNotify('success', `${title} — ${body}`);
+      }
+    } catch {
+      onNotify('success', `${title} — ${body}`);
+    }
+  };
 
   const isEmptyWorkspace =
     data.tasks.length === 0 &&
@@ -197,6 +268,105 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>Load Imported CSV Data</span>
           </button>
         </div>
+      )}
+
+      {/* Overdue Payment Reminders Banner */}
+      {activeOverdueInvoices.length > 0 && (
+        <section className="rounded-xl border border-red-200 bg-red-50/70 p-5 dark:border-red-900/50 dark:bg-red-950/20">
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" />
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Payment Reminders Due ({activeOverdueInvoices.length}
+                {totalOverdueCount > activeOverdueInvoices.length
+                  ? ` active · ${totalOverdueCount - activeOverdueInvoices.length} snoozed`
+                  : ''}
+                )
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('invoices')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline dark:text-red-300"
+            >
+              <span>Manage Invoices</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="divide-y divide-red-200/70 dark:divide-red-900/40">
+            {activeOverdueInvoices.map((rem) => (
+              <div
+                key={rem.invoice.id}
+                className="flex flex-col justify-between gap-3 py-3 first:pt-1 last:pb-0 lg:flex-row lg:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <span className="font-mono">{rem.invoice.invoice_number}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span>{rem.invoice.client_name}</span>
+                    {rem.projectName && (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-normal text-slate-600 dark:text-slate-400">
+                          {rem.projectName}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    <span className="font-semibold text-red-600 dark:text-red-400">
+                      {rem.daysOverdue} day{rem.daysOverdue === 1 ? '' : 's'} overdue
+                    </span>
+                    <span aria-hidden="true"> · </span>
+                    <span>Due {formatDateShort(rem.invoice.due_date)}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                      Balance: {formatLKR(rem.balanceDue)}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyReminder(rem)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 border border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-amber-600" />
+                    <span>Copy Message</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowserNotify(rem)}
+                    title="Trigger browser/desktop notification"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 border border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    <Bell className="h-3.5 w-3.5 text-sky-600" />
+                    <span>Notify</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSnoozeReminder(rem.invoice.id, 3)}
+                    className="inline-flex min-h-[36px] items-center rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100/60 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/50 whitespace-nowrap"
+                  >
+                    Snooze 3d
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSnoozeReminder(rem.invoice.id, 7)}
+                    className="inline-flex min-h-[36px] items-center rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100/60 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/50 whitespace-nowrap"
+                  >
+                    Snooze 7d
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Workload & Financial KPI Strip */}
@@ -388,15 +558,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Financial Summary
+                Financial & Time Summary
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate('finance')}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400"
               >
-                <span>Open Ledger</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span>Analytics</span>
               </button>
             </div>
             <dl className="space-y-2.5 text-sm">
@@ -418,10 +588,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {formatCompactLKR(financeStats.availableAdvances)}
                 </dd>
               </div>
-              <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-slate-800">
+              <div className="flex items-center justify-between">
                 <dt className="text-slate-600 dark:text-slate-400">Recorded Expenses</dt>
                 <dd className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
                   {formatCompactLKR(financeStats.totalExpenses)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                <dt className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+                  <Clock className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Tracked This Month</span>
+                </dt>
+                <dd>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('timelog')}
+                    className="font-mono font-medium tabular-nums text-amber-600 hover:underline dark:text-amber-400"
+                  >
+                    {formatDurationHours(monthTrackedSeconds)}
+                  </button>
                 </dd>
               </div>
             </dl>
@@ -431,3 +616,4 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     </div>
   );
 };
+

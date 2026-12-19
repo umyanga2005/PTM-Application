@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  Play,
   Plus,
   Repeat,
   Search,
@@ -46,6 +47,7 @@ interface TasksViewProps {
   onUpdateTask: (id: string, patch: Partial<TaskInput>) => Promise<void>;
   onChangeStatus: (task: Task, status: TaskStatus) => Promise<void>;
   onToggleArchive: (task: Task) => Promise<void>;
+  onStartTaskTimer?: (task: Task) => void;
 }
 
 type SortKey = 'title' | 'project' | 'priority' | 'status' | 'due_date';
@@ -76,6 +78,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onUpdateTask,
   onChangeStatus,
   onToggleArchive,
+  onStartTaskTimer,
 }) => {
   // Search & filters
   const [search, setSearch] = useState('');
@@ -591,6 +594,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
+                        {onStartTaskTimer && !task.is_archived && (
+                          <button
+                            type="button"
+                            onClick={() => onStartTaskTimer(task)}
+                            title="Start timer for this task"
+                            className="rounded-md p-1.5 text-amber-600 hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-950/30"
+                          >
+                            <Play className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(task)}
@@ -679,7 +692,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   </button>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                   <select
                     value={task.status}
                     onChange={(e) => void onChangeStatus(task, e.target.value as TaskStatus)}
@@ -689,23 +702,35 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     <option value="in_progress">In Progress</option>
                     <option value="completed">Completed</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => void onToggleArchive(task)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                  >
-                    {task.is_archived ? (
-                      <>
-                        <ArchiveRestore className="h-3.5 w-3.5" />
-                        <span>Restore</span>
-                      </>
-                    ) : (
-                      <>
-                        <Archive className="h-3.5 w-3.5" />
-                        <span>Archive</span>
-                      </>
+                  <div className="flex items-center gap-2">
+                    {onStartTaskTimer && !task.is_archived && (
+                      <button
+                        type="button"
+                        onClick={() => onStartTaskTimer(task)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>Timer</span>
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => void onToggleArchive(task)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                    >
+                      {task.is_archived ? (
+                        <>
+                          <ArchiveRestore className="h-3.5 w-3.5" />
+                          <span>Restore</span>
+                        </>
+                      ) : (
+                        <>
+                          <Archive className="h-3.5 w-3.5" />
+                          <span>Archive</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1038,17 +1063,29 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   {st === 'pending' ? 'Pending' : st === 'in_progress' ? 'In Progress' : 'Completed'}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectTask(null);
-                  openEditModal(selectedTask);
-                }}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                <span>Edit</span>
-              </button>
+              <div className="ml-auto flex items-center gap-2">
+                {onStartTaskTimer && !selectedTask.is_archived && (
+                  <button
+                    type="button"
+                    onClick={() => onStartTaskTimer(selectedTask)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 min-h-[36px]"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>Start Timer</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectTask(null);
+                    openEditModal(selectedTask);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 min-h-[36px]"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>Edit</span>
+                </button>
+              </div>
             </div>
 
             <dl className="mt-6 grid grid-cols-2 gap-4 border-y border-slate-200 py-4 text-xs dark:border-slate-800">

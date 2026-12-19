@@ -31,7 +31,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ externalError, onGoogleSignI
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img
-            src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+            src="/assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png"
             alt="Dragon DevDesk"
             className="h-9 w-9 rounded-lg object-contain"
           />
@@ -48,7 +48,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ externalError, onGoogleSignI
             Sign in with Google
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            Sync your tasks, calendar, projects, and LKR finances across Linux, Windows, and Android.
+            Sync your tasks, time logs, quotes, calendar, projects, and LKR finances across Windows, macOS, Linux, and Android.
           </p>
         </div>
 

@@ -1,17 +1,37 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {execSync} from 'node:child_process';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function resolveBuildCommitSha(): string {
+  const envSha = (process.env.GITHUB_SHA || '').trim();
+  if (envSha) return envSha.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short=7 HEAD', {
+      cwd: import.meta.dirname,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString('utf8')
+      .trim()
+      .slice(0, 7);
+  } catch {
+    return '';
+  }
+}
+
 export default defineConfig(() => {
   const pkgJsonPath = path.resolve(import.meta.dirname, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version?: string };
+  const appVersion = pkg.version || '1.0.0';
+  const commitSha = resolveBuildCommitSha();
 
   return {
     define: {
-      __APP_VERSION__: JSON.stringify(pkg.version || '0.4.0'),
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_COMMIT_SHA__: JSON.stringify(commitSha),
     },
     plugins: [
       react(),
@@ -19,7 +39,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png',
+          'assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -111,6 +131,13 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'build-meta.json'),
+              JSON.stringify({ version: appVersion, commitSha }, null, 2),
+              'utf8'
+            );
           }
         },
       },

@@ -4,6 +4,8 @@ import {
   BookOpen,
   Calendar,
   CheckSquare,
+  Clock,
+  FileSpreadsheet,
   FileText,
   FolderKanban,
   History,
@@ -18,6 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { ActiveTimerStrip } from './components/ActiveTimerStrip';
 import { AuditLogView } from './components/AuditLogView';
 import { AuthGate } from './components/AuthGate';
 import { CalendarView } from './components/CalendarView';
@@ -29,8 +32,10 @@ import { HelpDocsView } from './components/HelpDocsView';
 import { InvoicesView } from './components/InvoicesView';
 import { ProjectsView } from './components/ProjectsView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { QuotationsView } from './components/QuotationsView';
 import { SettingsView } from './components/SettingsView';
 import { TasksView } from './components/TasksView';
+import { TimeTrackingView } from './components/TimeTrackingView';
 import { useOnlineStatus } from './hooks/usePWA';
 import { useWorkDeskStore } from './hooks/useWorkDeskStore';
 import {
@@ -43,12 +48,16 @@ import {
 } from './lib/firebase';
 import type { NavSection, Task, ThemePreference } from './types/workdesk';
 
+const PRIMARY_EMBLEM_SRC = '/assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png';
+
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] =
   [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+    { id: 'timelog', label: 'Time Log', icon: Clock },
     { id: 'calendar', label: 'Calendar', icon: Calendar },
     { id: 'projects', label: 'Projects', icon: FolderKanban },
+    { id: 'quotes', label: 'Quotes', icon: FileSpreadsheet },
     { id: 'invoices', label: 'Invoices', icon: FileText },
     { id: 'finance', label: 'Finance', icon: Wallet },
     { id: 'audit', label: 'Audit Log', icon: History },
@@ -154,7 +163,7 @@ function WorkDeskShell() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-[#0B1120]">
         <div className="text-center">
           <img
-            src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+            src={PRIMARY_EMBLEM_SRC}
             alt="Dragon DevDesk"
             className="mx-auto h-12 w-12 rounded-xl object-contain"
           />
@@ -184,7 +193,7 @@ function WorkDeskShell() {
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-2 pt-1">
             <img
-              src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+              src={PRIMARY_EMBLEM_SRC}
               alt="Dragon DevDesk"
               className="h-9 w-9 rounded-lg object-contain"
             />
@@ -268,7 +277,7 @@ function WorkDeskShell() {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+              src={PRIMARY_EMBLEM_SRC}
               alt="Dragon DevDesk"
               className="h-8 w-8 rounded-md object-contain md:hidden"
             />
@@ -317,11 +326,27 @@ function WorkDeskShell() {
             </div>
           )}
 
+          <ActiveTimerStrip
+            activeTimer={store.activeTimer}
+            elapsedSeconds={store.activeTimerSeconds}
+            projects={store.data.projects}
+            tasks={store.data.tasks}
+            onPause={store.pauseTimer}
+            onResume={store.resumeTimer}
+            onStopAndSave={() => store.stopAndSaveTimer()}
+            onDiscard={store.discardTimer}
+            onOpenTimeTracking={() => setSection('timelog')}
+          />
+
           {section === 'dashboard' && (
             <DashboardView
               data={store.data}
               invoicePaidMap={store.invoicePaidMap}
               advanceAllocatedMap={store.advanceAllocatedMap}
+              activeOverdueInvoices={store.activeOverdueInvoices}
+              totalOverdueCount={store.overdueInvoices.length}
+              onSnoozeReminder={store.snoozeInvoiceReminder}
+              onNotify={store.notify}
               onNavigate={setSection}
               onQuickNewTask={() => {
                 setPrefilledTaskDate(null);
@@ -358,6 +383,39 @@ function WorkDeskShell() {
               onUpdateTask={store.updateTask}
               onChangeStatus={store.changeTaskStatus}
               onToggleArchive={store.toggleArchiveTask}
+              onStartTaskTimer={(task) => {
+                store.startTimer({
+                  project_id: task.project_id,
+                  task_id: task.id,
+                  description: task.title,
+                  billable: true,
+                });
+                setSelectedTask(null);
+              }}
+            />
+          )}
+
+          {section === 'timelog' && (
+            <TimeTrackingView
+              timeEntries={store.data.timeEntries}
+              projects={store.data.projects}
+              tasks={store.data.tasks}
+              invoices={store.data.invoices}
+              activeTimer={store.activeTimer}
+              activeTimerSeconds={store.activeTimerSeconds}
+              onStartTimer={store.startTimer}
+              onPauseTimer={store.pauseTimer}
+              onResumeTimer={store.resumeTimer}
+              onDiscardTimer={store.discardTimer}
+              onUpdateActiveTimerMeta={store.updateActiveTimerMeta}
+              onStopAndSaveTimer={store.stopAndSaveTimer}
+              onCreateTimeEntry={store.createTimeEntry}
+              onUpdateTimeEntry={store.updateTimeEntry}
+              onDeleteTimeEntry={store.deleteTimeEntry}
+              onCreateInvoiceFromHours={store.createInvoice}
+              onCreateQuotationFromHours={store.createQuotation}
+              onNavigateToInvoices={() => setSection('invoices')}
+              onNavigateToQuotes={() => setSection('quotes')}
             />
           )}
 
@@ -392,6 +450,22 @@ function WorkDeskShell() {
             />
           )}
 
+          {section === 'quotes' && (
+            <QuotationsView
+              quotations={store.data.quotations}
+              quotationItems={store.data.quotationItems}
+              projects={store.data.projects}
+              tasks={store.data.tasks}
+              timeEntries={store.data.timeEntries}
+              onCreateQuotation={store.createQuotation}
+              onUpdateQuotation={store.updateQuotation}
+              onUpdateQuotationStatus={store.updateQuotationStatus}
+              onDeleteQuotation={store.deleteQuotation}
+              onConvertToInvoice={store.convertQuotationToInvoice}
+              onNavigateToInvoices={() => setSection('invoices')}
+            />
+          )}
+
           {section === 'invoices' && (
             <InvoicesView
               invoices={store.data.invoices}
@@ -406,6 +480,8 @@ function WorkDeskShell() {
               onIssueInvoice={store.issueInvoice}
               onVoidInvoice={store.voidInvoice}
               onRecordPayment={store.recordPayment}
+              onSnoozeReminder={store.snoozeInvoiceReminder}
+              onNotify={store.notify}
             />
           )}
 
@@ -415,6 +491,13 @@ function WorkDeskShell() {
               invoicePaidMap={store.invoicePaidMap}
               advanceAllocatedMap={store.advanceAllocatedMap}
               openExpenseSignal={newExpenseSignal}
+              backupScheduleConfig={store.backupScheduleConfig}
+              onUpdateBackupScheduleConfig={store.updateBackupScheduleConfig}
+              onCreateEncryptedBackup={store.createEncryptedBackup}
+              onExportEncryptedBackupFile={store.exportEncryptedBackupFile}
+              onRestoreFromEncryptedBackup={store.restoreFromEncryptedBackup}
+              onDeleteEncryptedBackup={store.deleteEncryptedBackup}
+              onNotify={store.notify}
               onRecordPayment={store.recordPayment}
               onRecordAdvance={store.recordAdvance}
               onAllocateAdvance={store.allocateAdvance}
@@ -478,6 +561,8 @@ function WorkDeskShell() {
           onClick={() => setMobileMoreOpen((v) => !v)}
           className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             mobileMoreOpen ||
+            section === 'timelog' ||
+            section === 'quotes' ||
             section === 'projects' ||
             section === 'invoices' ||
             section === 'audit' ||
@@ -518,6 +603,8 @@ function WorkDeskShell() {
             <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
+                  ['timelog', 'Time Log', Clock],
+                  ['quotes', 'Quotations', FileSpreadsheet],
                   ['projects', 'Projects', FolderKanban],
                   ['invoices', 'Invoices', FileText],
                   ['audit', 'Audit Log', History],

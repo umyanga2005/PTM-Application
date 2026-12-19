@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Laptop, Monitor, Search, Smartphone } from 'lucide-react';
+import { Check, Command, Copy, Laptop, Monitor, Search, Smartphone } from 'lucide-react';
 
 interface DocTopic {
   id: string;
@@ -8,7 +8,7 @@ interface DocTopic {
   points: string[];
 }
 
-type InstallPlatform = 'linux' | 'windows' | 'android';
+type InstallPlatform = 'linux' | 'windows' | 'macos' | 'android';
 
 interface ManualStep {
   heading: string;
@@ -89,6 +89,35 @@ const INSTALL_MANUALS: Record<
       'Ensure localhost remains in Firebase Authentication Authorized domains.',
     ],
   },
+  macos: {
+    label: 'macOS Manual (Apple Silicon & Intel)',
+    subtitle:
+      'Install Dragon DevDesk as a Universal macOS .app (.dmg / .zip) for both Apple Silicon (M1–M4) and Intel Macs running locally on http://localhost:9999.',
+    steps: [
+      {
+        heading: 'Option A — Universal macOS Disk Image (.dmg)',
+        detail:
+          'Download Dragon-DevDesk-1.0.0-mac-universal.dmg from GitHub Actions (dragon-devdesk-macos) or build locally on macOS. Double-click the .dmg and drag Dragon DevDesk into Applications.',
+        command: 'npm install && npm run desktop:build:mac',
+      },
+      {
+        heading: 'Option B — Launch Directly from Source (Port 9999)',
+        detail:
+          'With Node.js 22+ installed on macOS, build the Vite bundle and launch the standalone Electron app directly.',
+        command: 'npm install && npm run desktop:start',
+      },
+      {
+        heading: 'First Launch & Google Sign-In',
+        detail:
+          'Open Dragon DevDesk from Applications -> click Continue with Google -> Safari or Chrome completes authentication on localhost:9999/desktop-auth and returns focus to the desktop window.',
+      },
+    ],
+    troubleshooting: [
+      'If macOS Gatekeeper warns on an unsigned build, Control-click Dragon DevDesk.app -> Open -> click Open in the confirmation dialog.',
+      'Alternatively remove the quarantine attribute once: xattr -cr "/Applications/Dragon DevDesk.app".',
+      'Ensure localhost is listed under Firebase Console -> Authentication -> Settings -> Authorized domains.',
+    ],
+  },
   android: {
     label: 'Android APK Manual',
     subtitle:
@@ -103,18 +132,18 @@ const INSTALL_MANUALS: Record<
       {
         heading: '2. Build or Download the APK',
         detail:
-          'Download app-debug.apk from GitHub Actions (dragon-devdesk-android-apk) or build locally with Capacitor + Gradle into android/app/build/outputs/apk/debug/app-debug.apk.',
+          'Download Dragon-DevDesk-Android.apk from GitHub Actions (dragon-devdesk-android-apk) or build locally with Capacitor + Gradle into android/app/build/outputs/apk/debug/app-debug.apk.',
         command: 'npm run android:sync && cd android && ./gradlew assembleDebug',
       },
       {
         heading: '3. Install APK on Your Android Phone',
         detail:
-          'Transfer app-debug.apk to your phone -> tap the file in Files -> enable "Allow from this source" (Install unknown apps) when prompted -> tap Install.',
+          'Transfer the APK to your phone -> tap the file in Files -> enable "Allow from this source" (Install unknown apps) when prompted -> tap Install.',
       },
       {
         heading: '4. Launch & Native Google Sign-In',
         detail:
-          'Open Dragon DevDesk on your phone -> tap Continue with Google -> choose isurukarunarathna2050@gmail.com in the native Google Account picker to sync live with Linux & Windows.',
+          'Open Dragon DevDesk on your phone -> tap Continue with Google -> choose isurukarunarathna2050@gmail.com in the native Google Account picker to sync live with Linux, Windows & macOS.',
       },
     ],
     troubleshooting: [
@@ -128,78 +157,90 @@ const INSTALL_MANUALS: Record<
 const TOPICS: DocTopic[] = [
   {
     id: 'install',
-    title: '00. Installation Manuals (Linux, Windows, Android)',
+    title: '00. Installation Manuals (Linux, Windows, macOS, Android)',
     summary:
-      'Step-by-step guides to install Dragon DevDesk locally on Linux and Windows (port 9999 with Desktop Icon) and on Android phones via APK without any online web hosting server.',
+      'Step-by-step guides to install Dragon DevDesk v1.0.0 locally on Linux, Windows, and macOS (port 9999) and on Android phones via APK without any online web hosting server.',
     points: [
-      'Cloud Preview stays on port 3000 while all local desktop installations run on http://localhost:9999.',
+      'Cloud Preview stays on port 3000 while all local desktop installations (Windows, macOS, Linux) run on http://localhost:9999.',
       'Desktop apps delegate Google Sign-In through your system browser on localhost:9999 to avoid embedded WebView blocks.',
       'Android APK uses Capacitor + native Google Play Services authentication synced directly to your Firebase Firestore workspace.',
     ],
   },
   {
     id: 'overview',
-    title: '01. Workspace Overview & Firebase Sync',
+    title: '01. Workspace Overview & 14-Collection Sync',
     summary:
-      'Dragon DevDesk v0.4 unifies daily tasks, projects, deadline calendars, LKR invoicing, advance allocations, and expenses in one workspace synced directly via Firebase across Linux/Windows PC and Android.',
+      'Dragon DevDesk v1.0.0 unifies tasks, live time tracking, LKR quotations, deadline calendars, invoicing, payment reminders, monthly financial analytics, and encrypted backups across Windows, macOS, Linux, Android, and Web.',
     points: [
-      'Install on Linux or Windows via the Electron desktop app (port 9999) or standalone browser Install App button.',
-      'Install on Android via the compiled Capacitor APK or Chrome Add to Home Screen for thumb-friendly mobile management.',
-      'All changes sync live through Firebase Firestore locked to your authorized Google account, with offline local cache support.',
+      'Every change across all 14 Firestore collections (including Time Entries, Quotations, and Encrypted Restore Points) syncs live across devices.',
+      'Private Git-branch auto-updater lets Desktop and Android APK installations update straight from GitHub Actions builds without public Releases.',
+      'Offline local persistence keeps your workspace readable and editable without internet and syncs automatically when back online.',
     ],
   },
   {
     id: 'tasks',
     title: '02. Tasks, Agreed Rates & Recurring Work',
     summary:
-      'Track every assignment from Pending to In Progress to Completed with priorities, agreed LKR rates, column resizing, sorting, pagination (10/25/50), archiving, and activity history.',
+      'Track every assignment from Pending to In Progress to Completed with priorities, agreed LKR rates, quick timer launch buttons, column resizing, sorting, archiving, and activity history.',
     points: [
+      'Click the Play icon on any task row, mobile card, or drawer to start the live stopwatch pre-linked to that project and task.',
       'Recurring tasks support Daily, Weekly, and Monthly schedules with optional end dates.',
-      'Completing a recurring task automatically creates the next occurrence as a new Pending record while preserving the completed task history.',
-      'Archive finished records to keep your active queue clean without losing audit history.',
+      'Completing a recurring task automatically creates the next occurrence as a new Pending record while preserving history.',
     ],
   },
   {
-    id: 'calendar',
-    title: '03. Monthly Calendar & Projects',
+    id: 'timelog',
+    title: '03. Time Tracking & Hourly LKR Billing',
     summary:
-      'Visualize monthly deadlines with priority cues and group related assignments under projects such as Dragon Care Platform, Dragon POS system, Dragon POD System, and Dragon Shop.',
+      'Run a persistent live stopwatch or log manual hours per project and task, with optional hourly LKR rates and billable tracking.',
     points: [
-      'Navigate across months, click any day to inspect scheduled deadlines, or click + to schedule a new task directly on that date.',
-      'Project views show completion ratios, associated tasks, billed totals, and project expenses in LKR.',
+      'The live timer runs locally in real time (zero per-second Firestore writes) and persists across page reloads until you click Stop & Save.',
+      'Filter logs by project, task, date range, or billable state and inspect unbilled hours ready to invoice.',
+      'Convert unbilled time entries or task deliverables straight into Quotations or Draft Invoices.',
+    ],
+  },
+  {
+    id: 'quotations',
+    title: '04. Quotations, PDF Export & Invoice Conversion',
+    summary:
+      'Prepare numbered LKR quotations (QT-YYYY-NNN) with line items, discounts, taxes, validity dates, and A4 PDF export before issuing invoices.',
+    points: [
+      'Track quotation states cleanly: Draft, Sent, Accepted, Declined, Expired, or Converted.',
+      'Pull completed tasks or custom deliverables directly into a quotation with automatic Subtotal and Total calculation.',
+      'Click Convert to Invoice on any accepted quotation to generate a linked Draft Invoice in one atomic action.',
     ],
   },
   {
     id: 'invoicing',
-    title: '04. Invoices, Drafts & PDF Export',
+    title: '05. Invoices, Overdue Reminders & PDF Export',
     summary:
-      'Generate professional LKR invoices directly from completed tasks (auto-filling agreed task amounts) or custom line items.',
+      'Generate LKR invoices, track overdue balances, send polite client payment reminders, and download A4 PDF invoices on any platform.',
     points: [
-      'Subtotal = Sum(Quantity x Unit Price); Total = Subtotal - Discount + Tax.',
-      'Draft invoices remain editable before issuance. Once issued, totals are protected from draft edits.',
-      'Download A4 PDF invoices anytime for client delivery on PC or Android.',
+      'Invoices past their due date with unpaid balances surface automatically in the Dashboard Payment Reminders banner and Invoices view.',
+      'Use Copy Reminder Message to copy a client-ready LKR balance notice, trigger a Browser/Desktop alert, or snooze an invoice for 3 or 7 days.',
+      'Draft invoices remain editable before issuance; once issued, totals are locked against accidental draft edits.',
     ],
   },
   {
-    id: 'finance',
-    title: '05. Payments, Advances & Expenses',
+    id: 'analytics',
+    title: '06. Financial Analytics, Payments & Expenses',
     summary:
-      'Record direct invoice payments, client advance receipts, split advance allocations across multiple invoices, and operational expenses.',
+      'Monitor monthly Invoiced, Cash Received, Expenses, and Net Cash Profit charts alongside split advance allocations and category breakdowns.',
     points: [
-      'Split an advance across multiple open invoices with automatic balance validation.',
-      'Outstanding receivables = Issued Invoice Total - Allocated Payments.',
-      'Net Cash Flow = Total Cash Received - Recorded Expenses.',
+      'Switch the Finance -> Monthly Analytics chart across 6 Months, 12 Months, or All Time to compare monthly revenue vs. expenses.',
+      'Split client advances across multiple open invoices with automatic remaining balance validation.',
+      'Net Cash Profit = Total Cash Received (Payments + Allocated Advances) - Recorded Expenses.',
     ],
   },
   {
     id: 'backup',
-    title: '06. Daily Workflow & Backups',
+    title: '07. AES-256-GCM Encrypted Backups & Restore Points',
     summary:
-      'Maintain weekly JSON snapshots via Finance -> Database Backup & Restore before major updates.',
+      'Protect your workspace with zero-knowledge AES-256-GCM encrypted cloud restore points (in Firestore) and downloadable .ddenc backup files.',
     points: [
-      '1. Review Dashboard deadlines and unpaid balances each morning.',
-      '2. Log new assignments under their project with due dates and agreed LKR rates.',
-      '3. Update statuses, invoice completed work, record payments/expenses, and export periodic JSON backups.',
+      'Configure an automatic schedule (Off, Daily, or Weekly) and local passphrase under Finance -> Backups & Export.',
+      'Encryption runs locally using PBKDF2-HMAC-SHA256 (150,000 iterations) + AES-256-GCM; passphrases never leave your device.',
+      'Restore from any cloud restore point or uploaded .ddenc file with checksum verification, alongside plain JSON and CSV exports.',
     ],
   },
 ];
@@ -243,7 +284,7 @@ export const HelpDocsView: React.FC = () => {
           Help & Documentation
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Installation manuals for Linux, Windows (localhost:9999), and Android APK, plus LKR billing guides.
+          Installation manuals for Linux, Windows, macOS (localhost:9999), and Android APK, plus LKR billing & encrypted backup guides.
         </p>
       </div>
 
@@ -303,6 +344,7 @@ export const HelpDocsView: React.FC = () => {
                       [
                         ['linux', 'Linux', Laptop],
                         ['windows', 'Windows', Monitor],
+                        ['macos', 'macOS', Command],
                         ['android', 'Android APK', Smartphone],
                       ] as const
                     ).map(([id, label, Icon]) => (

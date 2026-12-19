@@ -41,6 +41,24 @@ jobs:
           path: |
             release/*.exe
 
+  build-macos-desktop:
+    name: macOS Desktop (Universal DMG & ZIP)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run desktop:build:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragon-devdesk-macos
+          path: |
+            release/*.dmg
+            release/*.zip
+
+
   build-android-apk:
     name: Android APK (Capacitor)
     runs-on: ubuntu-latest
@@ -66,11 +84,24 @@ jobs:
           else
             echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret not set. Native Google Sign-In requires google-services.json from Firebase Console."
           fi
+      - name: Inject persistent debug keystore if provided in secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "Injected persistent Android keystore for seamless in-place APK upgrades."
+          else
+            echo "::notice::ANDROID_KEYSTORE_BASE64 secret not set. Ephemeral debug keystore will be generated per runner."
+          fi
       - name: Build Android Debug APK
         working-directory: android
         run: |
+          APP_VERSION=$(node -p "require('../package.json').version")
+          VERSION_CODE=$((10 + GITHUB_RUN_NUMBER))
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -PappVersionCode="$VERSION_CODE" -PappVersionName="$APP_VERSION"
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Dragon-DevDesk-Android.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -78,8 +109,8 @@ jobs:
           path: android/app/build/outputs/apk/debug/Dragon-DevDesk-Android.apk
 
   publish-github-release:
-    name: Publish GitHub Release
-    needs: [build-linux-desktop, build-windows-desktop, build-android-apk]
+    name: Publish Optional Tagged Release
+    needs: [build-linux-desktop, build-windows-desktop, build-macos-desktop, build-android-apk]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -108,4 +139,5 @@ jobs:
           files: |
             release-artifacts/dragon-devdesk-linux/*
             release-artifacts/dragon-devdesk-windows/*
+            release-artifacts/dragon-devdesk-macos/*
             release-artifacts/dragon-devdesk-android-apk/*.apk

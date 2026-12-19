@@ -3,8 +3,10 @@ export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly';
 export type ProjectStatus = 'active' | 'completed' | 'archived';
 export type InvoiceStatus = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'void';
+export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired' | 'converted';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type TaskBillingState = 'unbilled' | 'draft' | 'invoiced' | 'paid';
+export type EncryptedBackupCadence = 'off' | 'daily' | 'weekly';
 
 export interface TaskBillingInfo {
   state: TaskBillingState;
@@ -15,8 +17,10 @@ export interface TaskBillingInfo {
 export type NavSection =
   | 'dashboard'
   | 'tasks'
+  | 'timelog'
   | 'calendar'
   | 'projects'
+  | 'quotes'
   | 'invoices'
   | 'finance'
   | 'audit'
@@ -27,35 +31,45 @@ export type FirestoreSyncStatus = 'live' | 'syncing' | 'offline' | 'error';
 
 export interface GitHubUpdateSettingsState {
   repo: string;
-  includePrereleases: boolean;
+  branch: string;
   hasToken: boolean;
   maskedToken: string;
   storageKind: 'keychain' | 'local-file' | 'local-storage';
+  installedCommitSha?: string;
 }
 
 export interface ReleaseAssetInfo {
   id: number;
   name: string;
   size: number;
-  apiUrl: string;
-  browserDownloadUrl: string;
-  contentType: string;
+  archiveDownloadUrl: string;
+  platform: 'linux' | 'windows' | 'macos' | 'android' | 'other';
+  expectedInstallerPattern: string;
+  expiresAt: string;
 }
 
 export interface AppReleaseInfo {
-  tagName: string;
-  version: string;
-  name: string;
-  body: string;
-  publishedAt: string;
-  htmlUrl: string;
-  prerelease: boolean;
+  repo: string;
+  branch: string;
+  remoteVersion: string;
+  headCommitSha: string;
+  headCommitShort: string;
+  headCommitMessage: string;
+  headCommitDate: string;
+  headCommitUrl: string;
+  buildRunId: number | null;
+  buildRunNumber: number | null;
+  buildCommitSha: string;
+  buildCommitShort: string;
+  buildCreatedAt: string;
+  buildUrl: string;
+  buildMatchesHead: boolean;
   matchedAsset: ReleaseAssetInfo | null;
   allAssets: ReleaseAssetInfo[];
 }
 
 export interface UpdateInstallProgress {
-  stage: 'idle' | 'checking' | 'downloading' | 'ready' | 'installing' | 'error';
+  stage: 'idle' | 'checking' | 'downloading' | 'extracting' | 'ready' | 'installing' | 'error';
   percent: number;
   bytesDownloaded: number;
   totalBytes: number;
@@ -105,6 +119,64 @@ export interface TaskActivity {
   action: string;
   details: string;
   created_at: string;
+}
+
+export interface TimeEntry {
+  id: string;
+  user_id: string;
+  project_id: string | null;
+  task_id: string | null;
+  description: string;
+  entry_date: string;
+  duration_seconds: number;
+  hourly_rate: number;
+  billable: boolean;
+  billed_invoice_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ActiveTimerState {
+  running: boolean;
+  startedAtMs: number | null;
+  accumulatedSeconds: number;
+  project_id: string | null;
+  task_id: string | null;
+  description: string;
+  hourly_rate: number;
+  billable: boolean;
+}
+
+export interface Quotation {
+  id: string;
+  user_id: string;
+  quote_number: string;
+  project_id: string | null;
+  client_name: string;
+  client_email: string;
+  issue_date: string;
+  valid_until: string;
+  status: QuotationStatus;
+  converted_invoice_id: string | null;
+  discount_amount: number;
+  tax_amount: number;
+  subtotal: number;
+  total_amount: number;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotationItem {
+  id: string;
+  user_id: string;
+  quotation_id: string;
+  task_id: string | null;
+  description: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  sort_order: number;
 }
 
 export interface Invoice {
@@ -183,6 +255,35 @@ export interface Expense {
   created_at: string;
 }
 
+export interface EncryptedBackup {
+  id: string;
+  user_id: string;
+  label: string;
+  backup_type: 'auto' | 'manual';
+  algorithm: 'AES-256-GCM';
+  salt_b64: string;
+  iv_b64: string;
+  ciphertext: string;
+  record_count: number;
+  checksum: string;
+  created_at: string;
+}
+
+export interface EncryptedBackupScheduleConfig {
+  cadence: EncryptedBackupCadence;
+  localPassphrase: string;
+  lastAutoBackupAt: string | null;
+}
+
+export interface OverdueInvoiceReminder {
+  invoice: Invoice;
+  paidAmount: number;
+  balanceDue: number;
+  daysOverdue: number;
+  snoozedUntil: string | null;
+  projectName: string | null;
+}
+
 export interface AuditLogEntry {
   id: string;
   user_id: string;
@@ -198,12 +299,16 @@ export interface WorkDeskData {
   projects: Project[];
   tasks: Task[];
   taskActivity: TaskActivity[];
+  timeEntries: TimeEntry[];
+  quotations: Quotation[];
+  quotationItems: QuotationItem[];
   invoices: Invoice[];
   invoiceItems: InvoiceItem[];
   payments: Payment[];
   advances: Advance[];
   advanceAllocations: AdvanceAllocation[];
   expenses: Expense[];
+  encryptedBackups: EncryptedBackup[];
   auditLog: AuditLogEntry[];
 }
 

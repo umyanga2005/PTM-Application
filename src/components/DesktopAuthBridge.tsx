@@ -76,7 +76,7 @@ export const DesktopAuthBridge: React.FC = () => {
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-3">
           <img
-            src="/assets/aistudio/Dragon_DevDesk_Emblem-2_aa702545.png"
+            src="/assets/aistudio/Fierce_Dragon_Productivity_Tools_Emblem_e989746f.png"
             alt="Dragon DevDesk"
             className="h-10 w-10 rounded-lg object-contain"
           />
