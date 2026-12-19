@@ -8,14 +8,64 @@ on:
       - 'v*'
 
 jobs:
-  build-linux-desktop:
-    name: Linux Desktop (AppImage & deb)
+  precheck:
+    name: Precheck (Icons, Version Sync, TypeScript & Electron)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Clean install dependencies for precheck runner
+        shell: bash
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
+      - name: Run build precheck and auto-generate missing icons
+        run: npm run precheck
+      - name: Upload verified desktop icons
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-build-icons
+          path: build/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload verified PWA icons
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-pwa-icons
+          path: |
+            public/pwa-192x192.png
+            public/pwa-512x512.png
+            public/pwa-maskable-512x512.png
+            public/apple-touch-icon.png
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload verified Android resources
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-android-res
+          path: android/app/src/main/res/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-linux-desktop:
+    name: Linux Desktop (AppImage & deb)
+    needs: [precheck]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore verified desktop icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-build-icons
+          path: build
+      - name: Restore verified PWA icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-pwa-icons
+          path: public
       - name: Clean install dependencies for Linux runner
         shell: bash
         run: rm -f package-lock.json && npm install --no-audit --no-fund
@@ -29,12 +79,23 @@ jobs:
 
   build-windows-desktop:
     name: Windows Desktop (Setup .exe)
+    needs: [precheck]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore verified desktop icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-build-icons
+          path: build
+      - name: Restore verified PWA icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-pwa-icons
+          path: public
       - name: Clean install dependencies for Windows runner
         shell: bash
         run: rm -f package-lock.json && npm install --no-audit --no-fund
@@ -47,12 +108,23 @@ jobs:
 
   build-macos-desktop:
     name: macOS Desktop (Universal DMG & ZIP)
+    needs: [precheck]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore verified desktop icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-build-icons
+          path: build
+      - name: Restore verified PWA icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-pwa-icons
+          path: public
       - name: Clean install dependencies for macOS runner
         shell: bash
         run: rm -f package-lock.json && npm install --no-audit --no-fund
@@ -64,9 +136,9 @@ jobs:
             release/*.dmg
             release/*.zip
 
-
   build-android-apk:
     name: Android APK (Capacitor)
+    needs: [precheck]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +149,16 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - name: Restore verified PWA icons from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-pwa-icons
+          path: public
+      - name: Restore verified Android resources from precheck
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-android-res
+          path: android/app/src/main/res
       - name: Clean install dependencies for Android runner
         shell: bash
         run: rm -f package-lock.json && npm install --no-audit --no-fund
